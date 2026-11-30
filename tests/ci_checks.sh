@@ -8,8 +8,9 @@ set -e
 cd "$(dirname "$0")/.."
 SCRIPT="$PWD/init-agent-project.sh"
 
-echo "1) script parses"
+echo "1) script parses and this repo's own pre-commit hook is wired"
 bash -n "$SCRIPT"
+[ -x .githooks/pre-commit ]
 
 echo "2) every branch-protection call sends a valid shape (not just: not one bad one)"
 # This banned ONE invalid form -- the dotted required_x.y that never worked.
