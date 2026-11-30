@@ -152,13 +152,24 @@ EOF
   chmod +x .githooks/pre-push
 
   if [[ "$IS_PYTHON" =~ ^[Yy]$ ]]; then
-    cat << 'EOF' > requirements.txt
-pytest
+    PY_NAME="$(printf '%s' "$PROJECT_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')"
+    cat << EOF > pyproject.toml
+[project]
+name = "$PY_NAME"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 EOF
-    echo "Creating uv venv..."
-    uv venv
-    source .venv/bin/activate
-    uv pip install -r requirements.txt
+    echo "Syncing uv environment..."
+    (unset VIRTUAL_ENV && uv sync)
   fi
 
   git init -q
@@ -470,8 +481,21 @@ def test_hooks_are_wired():
 EOF
   fi
 
-  cat << 'EOF' > requirements.txt
-pytest
+  PY_NAME="$(printf '%s' "$PROJECT_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')"
+  cat << EOF > pyproject.toml
+[project]
+name = "$PY_NAME"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 EOF
 
   # CI workflow (Python only): the check that lets branch protection BLOCK
@@ -493,12 +517,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - run: |
-          if [ -f pyproject.toml ]; then
-            uv sync
-          else
-            uv venv
-            uv pip install --python .venv/bin/python -r requirements.txt
-          fi
+          uv sync
           git config core.hooksPath .githooks   # hooks do not clone
           .venv/bin/pytest
           AUDIT_REQS="$(mktemp)"
@@ -541,10 +560,8 @@ jobs:
 EOF
 
   # Venv initialization
-  echo "Creating uv venv..."
-  uv venv
-  source .venv/bin/activate
-  uv pip install -r requirements.txt
+  echo "Syncing uv environment..."
+  (unset VIRTUAL_ENV && uv sync)
 fi
 
 chmod +x .githooks/pre-push
