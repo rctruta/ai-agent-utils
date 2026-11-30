@@ -64,7 +64,7 @@ def record(root, gate, new_count, baselined_count, blocked):
     low-volume record is the adoption row in GATES.md and the dated snapshot
     that gates_report.sh produces.
     """
-    import json, subprocess, time
+    import contextlib, json, subprocess, time
     try:
         sha = subprocess.run(["git", "-C", root, "rev-parse", "--short", "HEAD"],
                              capture_output=True, text=True, timeout=10).stdout.strip() or "no-git"
@@ -74,11 +74,10 @@ def record(root, gate, new_count, baselined_count, blocked):
             "gate": gate, "commit": sha,
             "new": new_count, "baselined": baselined_count,
             "result": "blocked" if blocked else "pass"}
-    try:
+    # A ledger that cannot be written must never break a commit.
+    with contextlib.suppress(OSError):
         with open(os.path.join(root, ".gates", "ledger.jsonl"), "a") as f:
             f.write(json.dumps(line) + "\n")
-    except Exception:
-        pass        # a ledger that cannot be written must never break a commit
 
 
 def report(gate, new, old, fix_hint):

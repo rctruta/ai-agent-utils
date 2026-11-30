@@ -122,7 +122,7 @@ A rule in a document binds nobody. These are the gates that replaced them.
   syntax error passes all of them.
 
 - **Lint findings are defects, not style.** The `ruff-check` hook runs the
-  rule set selected in `ruff.toml` — `E9`, `F`, `B` — and reports without
+  rule set selected in `ruff.toml` — `E9`, `F`, `B`, `S` — and reports without
   editing. Widening the selection is a one-line change, and the findings it
   produces are fixed in that same change rather than ignored.
 
