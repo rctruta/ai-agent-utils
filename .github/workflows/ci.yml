@@ -23,6 +23,15 @@ jobs:
       # therefore of this job.
       - name: Install pre-commit
         run: uv tool install pre-commit
+      - name: Run declared pre-commit checks and dependency audit
+        run: |
+          pre-commit run --all-files
+          uv venv .ci-venv
+          uv pip install --python .ci-venv/bin/python -e ".[dev]"
+          AUDIT_REQS="$(mktemp)"
+          uv pip freeze --python .ci-venv/bin/python > "$AUDIT_REQS"
+          uvx pip-audit --no-deps --disable-pip -r "$AUDIT_REQS"
+          rm -rf "$AUDIT_REQS" .ci-venv
       - name: Run generator checks
         run: |
           git config --global user.email "ci@localhost"
