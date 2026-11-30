@@ -53,7 +53,8 @@ run 'y\nN\nN\n' py
 [ -f "$ROOT/py/.github/workflows/ci.yml" ]
 grep -q '^  test:' "$ROOT/py/.github/workflows/ci.yml"
 (cd "$ROOT/py" && git ls-files | grep -q 'workflows/ci.yml')
-grep -q 'pytest' "$ROOT/py/requirements.txt"
+grep -q 'pytest' "$ROOT/py/pyproject.toml"
+[ ! -e "$ROOT/py/requirements.txt" ]
 
 echo "5b) gates: installed by default, provable, and skippable"
 [ -f "$ROOT/plain/.gates/FACTS.yaml" ]
@@ -159,7 +160,8 @@ git -C "$ROOT/liteproj" rev-parse HEAD >/dev/null
 
 echo "8b) --lite --python: non-interactive Python venv"
 bash "$SCRIPT" --lite --python litepy "$ROOT" >/dev/null 2>&1
-[ -f "$ROOT/litepy/requirements.txt" ]
+[ -f "$ROOT/litepy/pyproject.toml" ]
+[ ! -e "$ROOT/litepy/requirements.txt" ]
 [ -x "$ROOT/litepy/.venv/bin/python" ]
 
 echo "9) the protection-call checker itself refuses and spares the right lines"

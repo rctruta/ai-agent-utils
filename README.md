@@ -34,7 +34,7 @@ init-agent-project [OPTIONS] <project_name> [root_directory]
 | `--gates` | Full workspace with `.gates/`, `.pre-commit-config.yaml`, `AGENTS.md`, `scratch/` symlink, hooks, and optional CI (default). |
 | `--no-gates` | Skips `.gates/` and `pre-commit`; keeps `.githooks/pre-push`, `AGENTS.md`, `scratch/`, and optional Python/CI setup. |
 | `--lite` | Minimal workspace for quick prototypes or upstream issue reproductions: `git init`, `.gitignore`, minimal `README.md`, a lightweight `.githooks/pre-push` (dirty tree, tracked `.env`, and `gitleaks` if installed), and optional Python `uv` venv. Skips `.gates/`, `AGENTS.md`, `scratch/`, CI, and remote prompts. |
-| `--python` | Provisions a Python `uv` venv and `requirements.txt` without prompting. |
+| `--python` | Provisions a Python `pyproject.toml` and `uv` environment without prompting. |
 | `-h`, `--help` | Prints usage and exits. |
 
 Examples:
