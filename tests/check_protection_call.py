@@ -94,7 +94,7 @@ def findings(root=None):
             try:
                 text = open(os.path.join(dirpath, name),
                             encoding="utf-8", errors="ignore").read()
-            except Exception:
+            except OSError:
                 continue
             if "/protection" not in text:
                 continue

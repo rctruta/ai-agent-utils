@@ -41,7 +41,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           [ -f requirements.txt ] && pip install -r requirements.txt || true
-          pip install pytest pytest-cov diff-cover
+          pip install pytest pytest-cov diff-cover pip-audit
           # Declared in .pre-commit-config.yaml, and the hook refuses to pass
           # without it, so it is a real dependency rather than a convenience.
           pip install pre-commit
@@ -51,6 +51,10 @@ jobs:
           if [ -f .pre-commit-config.yaml ]; then
             pre-commit run --all-files
           fi
+
+      - name: Audit dependencies
+        run: |
+          pip-audit
 
       - name: Run the test suite
         env:

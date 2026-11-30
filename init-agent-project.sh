@@ -210,6 +210,16 @@ stops you.**
 - **One-use branches (Squash-and-Merge).** Treat branches as one-use: after a PR
   merges, always start the next change with `git fetch origin && git checkout -b <new-branch> origin/main`.
 
+## Security invariants (enforced by ruff S + gitleaks + CI)
+- **Passwords:** Use salted slow KDFs (`scrypt`, `bcrypt`, or `argon2`); never
+  `md5`, `sha1`, or plain `sha256`. Test that the same password produces two
+  distinct hashes.
+- **Tokens & comparisons:** Use `secrets` (never `random`) and `hmac.compare_digest`.
+- **Execution & parsing:** No `eval`/`exec`, no `subprocess(..., shell=True)`,
+  no unsafe `yaml.load`/`pickle`, no `verify=False` TLS bypass, no SQL string formatting.
+- **Dependencies:** CI audits packages (`pip-audit` / `npm audit`); fix vulnerable
+  dependencies rather than suppressing alerts.
+
 ## The rules a hook can't enforce (on your honor — and watched)
 - **No bypass.** Never `git push --no-verify`, `git commit --no-verify`, or
   `gh pr merge --admin` to route around a gate.
@@ -491,8 +501,13 @@ jobs:
           fi
           git config core.hooksPath .githooks   # hooks do not clone
           .venv/bin/pytest
+          AUDIT_REQS="$(mktemp)"
+          uv pip freeze --python .venv/bin/python > "$AUDIT_REQS"
+          uvx pip-audit --no-deps --disable-pip -r "$AUDIT_REQS"
+          rm -f "$AUDIT_REQS"
           if [ -f package.json ] && command -v npm >/dev/null 2>&1; then
             npm test
+            [ -f package-lock.json ] && npm audit --audit-level=high
           fi
 
   gates:  # the hooks are local policy and bypassable; this copy is not

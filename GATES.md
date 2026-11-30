@@ -39,7 +39,7 @@ The general-purpose checks are not scripts here. They are declared in
 | check | refuses |
 |---|---|
 | `check-ast` | a Python file that does not parse |
-| `ruff-check` | the `E9`, `F`, `B` rule sets, reported and never auto-fixed |
+| `ruff-check` | the `E9`, `F`, `B`, `S` rule sets (syntax, pyflakes, bugbear, Bandit security), reported and never auto-fixed |
 | `detect-private-key` | a private key in a tracked file |
 | `check-yaml` / `check-toml` | a config file that does not parse |
 | `check-added-large-files` | an oversized blob entering history |

@@ -7,9 +7,14 @@
 #   E9  syntax and IO errors -- the file does not parse or cannot be read
 #   F   pyflakes: undefined names, unused imports, unused locals
 #   B   bugbear: mutable default arguments, bare except, lost tracebacks
+#   S   flake8-bandit: weak hashes (md5/sha1), eval/exec, shell=True,
+#       unsafe yaml.load/pickle, verify=False, SQL string formatting
 #
-# All three report defects rather than taste, so a finding is worth acting
-# on and the set can be adopted without a grace period.
+# All four report defects or security flaws rather than taste, so a finding
+# is worth acting on and the set can be adopted without a grace period.
+#
+# S603/S607 flag every subprocess.run(["git", ...]) even with shell=False;
+# S602 remains active to block shell=True.
 #
 # Widening this is a one-line change. The findings a new rule set produces
 # are fixed in the same change -- never suppressed, and never added to an
@@ -18,8 +23,9 @@
 line-length = 100
 
 [lint]
-select = ["E9", "F", "B"]
+select = ["E9", "F", "B", "S"]
+ignore = ["S603", "S607"]
 
 [lint.per-file-ignores]
-# Tests assign values to assert on; that is what a test is for.
-"tests/**" = ["F841"]
+# Tests assign values to assert on and use pytest's assert statement.
+"tests/**" = ["F841", "S101"]

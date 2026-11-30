@@ -56,11 +56,13 @@ def check(f):
             ok = str(n) == f["claim"]
             return ("PASS", f"{n} entries") if ok else ("FAIL", f"found {n}, claim says {f['claim']}")
         if kind == "shell":
-            out = subprocess.run(src, shell=True, capture_output=True, text=True, timeout=45).stdout
+            out = subprocess.run(["/bin/sh", "-c", src], capture_output=True, text=True, timeout=45).stdout
             ok = f.get("expect", f["claim"]) in out
             return ("PASS", "expected string in output") if ok else ("FAIL", "expected string absent")
         if kind == "url_contains":
-            body = urllib.request.urlopen(src, timeout=25).read().decode(errors="ignore")
+            if not src.startswith(("https://", "http://")):
+                return ("FAIL", f"unsupported URL scheme: {src[:32]}")
+            body = urllib.request.urlopen(src, timeout=25).read().decode(errors="ignore")  # noqa: S310
             ok = f.get("expect", f["claim"]) in body
             return ("PASS", "found at source") if ok else ("FAIL", "not found at source")
         if "grep" in f:

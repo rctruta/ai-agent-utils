@@ -160,8 +160,8 @@ def main():
             try:
                 data_blob.append(open(os.path.join(ROOT, f),
                                       encoding="utf-8", errors="ignore").read())
-            except Exception:
-                pass
+            except OSError:
+                continue
     data_text = "\n".join(data_blob)
 
     found = {}

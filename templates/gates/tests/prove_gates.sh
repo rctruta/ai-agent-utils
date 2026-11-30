@@ -610,6 +610,15 @@ if [ -f "$ROOT/.pre-commit-config.yaml" ]; then
       ok "pre-commit check-ast blocks a file that fails to parse"
     fi
 
+    printf 'import hashlib\nH = hashlib.md5(b"probe").hexdigest()\n' > "$PP/p.py"
+    stage_probe
+    if (cd "$ROOT" && pre-commit run ruff-check --files "$REL") \
+          >/dev/null 2>&1; then
+      bad "pre-commit ruff-check did NOT block a weak hash (S324)"
+    else
+      ok "pre-commit ruff-check blocks a weak hash (S324)"
+    fi
+
     # A gate that refuses everything is as useless as one that refuses
     # nothing, so silence on a clean file is proven too.
     printf 'def fine():\n    return 1\n' > "$PP/p.py"
