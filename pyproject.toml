@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-agent-utils"
-version = "0.2.0"
+version = "0.3.0"
 description = "Developer toolkit for AI coding agents: git guardrails, agent contracts, and claim integrity gates."
 readme = "README.md"
 authors = [
