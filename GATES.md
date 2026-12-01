@@ -46,6 +46,7 @@ The general-purpose checks are not scripts here. They are declared in
 | `check-merge-conflict` | conflict markers |
 | `end-of-file-fixer` / `trailing-whitespace` | whitespace drift |
 | `gitleaks` | a credential (its default rules) or a home-directory path (the rule added in `.gitleaks.toml`) |
+| `ai-sec-gate` | semantic crypto/auth AST flaws (fast-hash password traps, toy ciphers, timing-unsafe comparisons) and `.env` hygiene |
 
 Secret scanning is gitleaks rather than a local pattern: it is the standard
 tool, maintained elsewhere, and its configuration is reviewable in a diff.

@@ -1,8 +1,9 @@
 # ai-agent-utils
 
 [![CI](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml/badge.svg)](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml)
+[![ai-sec-gate](https://img.shields.io/github/v/tag/rctruta/ai-sec-gate?label=ai-sec-gate&color=blue)](https://github.com/rctruta/ai-sec-gate)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
-[![Docs: CC BY 4.0](https://img.shields.io/badge/Docs-CC_BY_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by/4.0/)
+[![Docs: CC BY 4.0](https://img.shields.io/badge/Docs-CC_BY_4.0-8b5cf6.svg)](https://creativecommons.org/licenses/by/4.0/)
 
 Workspace initializer and git-hook gates for repositories shared by humans and coding agents.
 
@@ -59,12 +60,12 @@ init-agent-project --lite --python issue-repro /tmp
 
 | Path | What it does |
 | --- | --- |
-| `.githooks/pre-commit` | Runs `pre-commit` (`ruff` `E9/F/B/S` including Bandit security rules, `gitleaks`, AST/YAML/TOML checks, private-key detection) and the `.gates/` checks on every commit. |
+| `.githooks/pre-commit` | Runs `pre-commit` (`ruff` `E9/F/B/S`, `gitleaks`, [ai-sec-gate](https://github.com/rctruta/ai-sec-gate) semantic crypto/auth checks, AST/YAML/TOML checks, private-key detection) and the `.gates/` checks on every commit. |
 | `.githooks/pre-push` | Refuses a dirty working tree (including untracked files) and runs `pytest` / `npm test` when present. |
 | `.gates/` | Stdlib-only Python gates for claim integrity (`verify.py`, `scan.py`), hardcoded duplicates (`no_hardcoding.py`), dead modules (`no_orphans.py`), external `scratch/` (`scratch_external.py`), script standards (`check_script_standards.py`), and publishing contracts (`check_publish_contract.py`). See [GATES.md](GATES.md) for the full registry and `.gates/tests/prove_gates.sh` for the self-tests. |
-| `.pre-commit-config.yaml`, `.gitleaks.toml`, `ruff.toml` | Standard checks pinned and reviewable in diffs, including Bandit (`S`) security linting and home-directory path detection. |
+| `.pre-commit-config.yaml`, `.gitleaks.toml`, `ruff.toml` | Standard checks pinned and reviewable in diffs, including Bandit (`S`) linting, `ai-sec-gate`, and home-directory path detection. |
 | `scratch` | Symlink to a directory outside the repository (`$AGENT_NOTES_ROOT/<project>`, default `~/scratch/<project>`). Git refuses to stage files through a symlink. |
-| `.github/workflows/ci.yml` | Runs `uv sync`, `pytest`, dependency vulnerability auditing (`pip-audit` / `npm audit`), and the `.gates/` + `prove_gates.sh` suite on pull requests, with 40-char SHA-pinned actions and cached `pre-commit` environments. |
+| `.github/workflows/ci.yml` | Runs `uv sync`, `pytest`, dependency vulnerability auditing (`pip-audit` / `npm audit`), `.gates/` + `prove_gates.sh`, and `ai-sec-gate --prove --min-level 4` on pull requests, with 40-char SHA-pinned actions and cached `pre-commit` environments. |
 | `AGENTS.md`, `.claude/`, `.cursor/` | Short contract and editor adapters describing the enforced rules. |
 
 Gate engines in `.gates/` are generic mechanism. Project-specific paths, thresholds, and exclusions are declared in `pyproject.toml` under `[tool.gates.*]` (or `.gates.toml`) and read with `tomllib`.

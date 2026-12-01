@@ -45,3 +45,13 @@ repos:
     rev: v8.30.1
     hooks:
       - id: gitleaks
+
+  # Semantic crypto/auth AST checks and repository security posture.
+  # --min-level=2 blocks every code/AST security finding and .env leak on
+  # commit (including local-only repos with no .github/workflows/ yet); CI
+  # enforces the full --prove --min-level 4 check.
+  - repo: https://github.com/rctruta/ai-sec-gate
+    rev: fe9b6505323b8318cc7e65f924231a8b084e471c  # v0.2.0
+    hooks:
+      - id: ai-sec-gate
+        args: [--min-level=2]

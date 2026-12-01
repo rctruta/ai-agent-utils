@@ -23,15 +23,13 @@ jobs:
       # therefore of this job.
       - name: Install pre-commit
         run: uv tool install pre-commit
-      - name: Run declared pre-commit checks and dependency audit
+      - name: Run declared pre-commit checks and Level-4 security audit
         run: |
           pre-commit run --all-files
-          uv venv .ci-venv
-          uv pip install --python .ci-venv/bin/python -e ".[dev]"
-          AUDIT_REQS="$(mktemp)"
-          uv pip freeze --python .ci-venv/bin/python > "$AUDIT_REQS"
-          uvx pip-audit --no-deps --disable-pip -r "$AUDIT_REQS"
-          rm -rf "$AUDIT_REQS" .ci-venv
+          uv venv .venv
+          uv pip install --python .venv/bin/python -e ".[dev]"
+          uvx --from git+https://github.com/rctruta/ai-sec-gate@fe9b6505323b8318cc7e65f924231a8b084e471c ai-sec-gate check . --prove --with-deps-audit --min-level 4
+          rm -rf .venv
       - name: Run generator checks
         run: |
           git config --global user.email "ci@localhost"
