@@ -10,7 +10,7 @@ readme = "README.md"
 authors = [
     { name = "Ramona C. Truta" }
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]

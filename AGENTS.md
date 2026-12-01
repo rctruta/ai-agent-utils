@@ -15,12 +15,16 @@
 
 ## 1. Local & Remote Gates
 
-- **Local Gate (`.githooks/pre-push`):**
+- **Local Commit Gate (`.githooks/pre-commit`):**
+  - Runs `pre-commit` (`ruff` `E9/F/B/S`, `gitleaks` secrets + home-path rules, `check-ast`, `check-yaml`, `check-toml`, `detect-private-key`, `check-added-large-files`).
+- **Local Push Gate (`.githooks/pre-push`):**
   - Refuses to push a dirty working tree (including untracked files).
-  - Runs `pytest tests/ -v` on Python changes; push aborts if any test fails.
-- **Remote Gate (GitHub Branch Protection):**
+  - Runs `pytest tests/ -q` and `sh tests/ci_checks.sh` (full generator + gate-proof suite); push aborts on any failure.
+- **Remote CI & Branch Protection (`.github/workflows/ci.yml`):**
+  - All GitHub Actions are pinned to 40-char commit SHAs, with cached `pre-commit` environments.
+  - Runs `pre-commit run --all-files`, `pip-audit` dependency vulnerability scanning, and `tests/ci_checks.sh`.
   - `main` is the source of truth; do not commit directly to `main`.
-  - Feature work must happen on topic branches (`feat/...` or `fix/...`) via Pull Requests.
+  - Feature work must happen on topic branches (`feat/...`, `fix/...`, `docs/...`, `refactor/...`) via Pull Requests.
   - **One-use branches (Squash-and-Merge):** Treat branches as one-use — after a PR merges, always start the next change with `git fetch origin && git checkout -b <new-branch> origin/main`.
 
 ---
@@ -58,8 +62,9 @@ messages and pull-request text, can be read by anyone and stays in history.
 
 ## 2. Project Architecture & Tools
 
-- **Initialization Script:** `init-agent-project.sh` — provisions new repositories with git hooks, branch protection options, and python `uv` environments.
-- **Package Specification:** `pyproject.toml` (Hatchling backend, Python >= 3.9).
+- **Initialization Script (`init-agent-project.sh`):** Provisions new workspaces across three modes (`--gates` full default, `--no-gates`, and `--lite` quick prototype / issue-repro), optional non-interactive Python (`--python` using `pyproject.toml` + `uv sync`), and optional GitHub portfolio metadata (`--portfolio`, `--description`, `--section`).
+- **Templates (`templates/`):** Canonical gate scripts (`templates/gates/`, documented in `GATES.md`), pre-commit/ruff/gitleaks configs, and SHA-pinned CI workflow templates (`templates/ci/test.yaml`).
+- **Package Specification:** `pyproject.toml` (Hatchling backend, Python >= 3.11 for stdlib `tomllib`).
 
 ---
 
@@ -121,10 +126,16 @@ A rule in a document binds nobody. These are the gates that replaced them.
   `.pre-commit-config.yaml`. Every other check reads files as text, so a
   syntax error passes all of them.
 
-- **Lint findings are defects, not style.** The `ruff-check` hook runs the
-  rule set selected in `ruff.toml` — `E9`, `F`, `B`, `S` — and reports without
-  editing. Widening the selection is a one-line change, and the findings it
-  produces are fixed in that same change rather than ignored.
+- **Lint and security findings are defects, not style.** The `ruff-check` hook
+  runs the rule set selected in `ruff.toml` — `E9`, `F`, `B`, `S` (including
+  Bandit security rules) — and reports without editing. Widening the selection
+  is a one-line change, and the findings it produces are fixed in that same
+  change rather than ignored.
+
+- **Workflow actions are pinned by commit SHA, and dependencies are audited.**
+  Workflows in `.github/workflows/` and `templates/ci/` pin external actions to
+  immutable 40-char commit SHAs and audit resolved dependencies in CI
+  (`pip-audit`, plus `npm audit` when `package-lock.json` is present).
 
 - **An untested gate is theatre.** `.gates/tests/prove_gates.sh` makes each gate
   fire on a planted violation and stay quiet on a clean tree. Run it after
@@ -193,7 +204,7 @@ reminder of where the gates stop.
 
 ---
 
-## 5. Documentation Triggers (When to Update README)
+## 6. Documentation Triggers (When to Update README)
 
 Do NOT update the README for internal bug fixes, refactorings, or minor code edits.
 Review and update the README and agent instructions ONLY when a change crosses an external boundary:

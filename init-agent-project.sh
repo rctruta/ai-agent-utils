@@ -15,35 +15,69 @@ Usage: init-agent-project.sh [OPTIONS] <project_name> [root_directory]
 Initializes a workspace for human-agent collaboration.
 
 Options:
-  --gates       Install full claim-integrity and pre-commit gates (default)
-  --no-gates    Skip .gates/ and pre-commit; keep hooks, AGENTS.md, and scratch/
-  --lite        Quick prototype / issue-repro mode: git init, .gitignore,
-                minimal README.md, minimal pre-push guard (dirty tree, .env,
-                and gitleaks if installed), and optional Python uv venv.
-                Skips .gates/, AGENTS.md, scratch/, CI, and remote prompts.
-  --python      Set up a Python uv venv without prompting
-  -h, --help    Show this help message and exit
+  --gates                Install full claim-integrity and pre-commit gates (default)
+  --no-gates             Skip .gates/ and pre-commit; keep hooks, AGENTS.md, and scratch/
+  --lite                 Quick prototype / issue-repro mode: git init, .gitignore,
+                         minimal README.md, minimal pre-push guard (dirty tree, .env,
+                         and gitleaks if installed), and optional Python uv venv.
+                         Skips .gates/, AGENTS.md, scratch/, CI, and remote prompts.
+  --python               Set up a Python pyproject.toml + uv venv without prompting
+  --portfolio            Configure GitHub portfolio metadata (--description and
+                         'portfolio' topic, plus optional section topic)
+  --description <text>   One-line project summary (sets README first prose paragraph,
+                         pyproject.toml description, and GitHub About description)
+  --section <topic>      Portfolio section topic: ai-security, ai-evaluation,
+                         benchmarking, or data-engineering (implies --portfolio)
+  -h, --help             Show this help message and exit
 USAGE
+}
+
+validate_section_topic() {
+  case "$1" in
+    ""|none) PORTFOLIO_SECTION="" ;;
+    ai-security|ai-evaluation|benchmarking|data-engineering) PORTFOLIO_SECTION="$1" ;;
+    *)
+      echo "Error: invalid portfolio section topic '$1'." >&2
+      echo "  Allowed: ai-security, ai-evaluation, benchmarking, data-engineering (or 'none')." >&2
+      exit 2
+      ;;
+  esac
 }
 
 WANT_GATES=1
 LITE_MODE=0
 IS_PYTHON=""
+WANT_PORTFOLIO=0
+PROJECT_DESC=""
+PORTFOLIO_SECTION=""
+SECTION_SET=0
 POSITIONAL=()
-for a in "$@"; do
-  case "$a" in
-    -h|--help)  usage; exit 0 ;;
-    --gates)    WANT_GATES=1 ;;
-    --no-gates) WANT_GATES=0 ;;
-    --lite)     LITE_MODE=1; WANT_GATES=0 ;;
-    --python)   IS_PYTHON=y ;;
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help)     usage; exit 0 ;;
+    --gates)       WANT_GATES=1 ;;
+    --no-gates)    WANT_GATES=0 ;;
+    --lite)        LITE_MODE=1; WANT_GATES=0 ;;
+    --python)      IS_PYTHON=y ;;
+    --portfolio)   WANT_PORTFOLIO=1 ;;
+    --description)
+      [ $# -ge 2 ] || { echo "Error: --description requires an argument." >&2; exit 2; }
+      PROJECT_DESC="$2"; shift ;;
+    --description=*)
+      PROJECT_DESC="${1#*=}" ;;
+    --section|--topic)
+      [ $# -ge 2 ] || { echo "Error: $1 requires an argument." >&2; exit 2; }
+      validate_section_topic "$2"; SECTION_SET=1; WANT_PORTFOLIO=1; shift ;;
+    --section=*|--topic=*)
+      validate_section_topic "${1#*=}"; SECTION_SET=1; WANT_PORTFOLIO=1 ;;
     -*)
-      echo "Error: unknown option '$a'." >&2
+      echo "Error: unknown option '$1'." >&2
       usage >&2
       exit 2
       ;;
-    *)          POSITIONAL+=("$a") ;;
+    *)             POSITIONAL+=("$1") ;;
   esac
+  shift
 done
 
 # --- 0b. Preflight: fail early, not half-provisioned -------------------------
@@ -107,6 +141,24 @@ if [[ "$IS_PYTHON" =~ ^[Yy]$ ]] && ! command -v uv >/dev/null 2>&1; then
   exit 1
 fi
 
+# Optional portfolio metadata prompts (only when --portfolio was requested and
+# values were not already passed via --description / --section).
+if [ "$WANT_PORTFOLIO" = "1" ]; then
+  if [ -z "$PROJECT_DESC" ]; then
+    read -r -p "One-line project description (GitHub About & README lead): " PROJECT_DESC
+  fi
+  if [ "$SECTION_SET" = "0" ]; then
+    read -r -p "Portfolio section topic? [ai-security/ai-evaluation/benchmarking/data-engineering/none] (default none) " RAW_SECTION
+    validate_section_topic "${RAW_SECTION:-none}"
+  fi
+fi
+
+TOML_DESC_LINE=""
+if [ -n "$PROJECT_DESC" ]; then
+  ESCAPED_DESC="$(printf '%s' "$PROJECT_DESC" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  TOML_DESC_LINE="description = \"$ESCAPED_DESC\""
+fi
+
 # --- LITE MODE (quick prototype / upstream issue repro) ----------------------
 if [ "$LITE_MODE" = "1" ]; then
   cat << 'EOF' > .gitignore
@@ -119,10 +171,11 @@ __pycache__/
 .vscode/
 EOF
 
+  LITE_LEAD="${PROJECT_DESC:-Minimal workspace for \`$PROJECT_NAME\`, initialized with \`init-agent-project --lite\`.}"
   cat << EOF > README.md
 # $PROJECT_NAME
 
-Minimal workspace created with \`init-agent-project --lite\`.
+$LITE_LEAD
 EOF
 
   mkdir -p .githooks
@@ -157,7 +210,8 @@ EOF
 [project]
 name = "$PY_NAME"
 version = "0.1.0"
-requires-python = ">=3.11"
+${TOML_DESC_LINE:+$TOML_DESC_LINE
+}requires-python = ">=3.11"
 dependencies = []
 
 [dependency-groups]
@@ -486,7 +540,8 @@ EOF
 [project]
 name = "$PY_NAME"
 version = "0.1.0"
-requires-python = ">=3.11"
+${TOML_DESC_LINE:+$TOML_DESC_LINE
+}requires-python = ">=3.11"
 dependencies = []
 
 [dependency-groups]
@@ -594,20 +649,25 @@ else
   EXTRA_COMMENTED_BADGES="[![CI](https://github.com/rctruta/$PROJECT_NAME/actions/workflows/ci.yml/badge.svg)](https://github.com/rctruta/$PROJECT_NAME/actions/workflows/ci.yml)
 "
 fi
+if [ -n "$PROJECT_DESC" ]; then
+  README_LEAD="$PROJECT_DESC
+
+An agent-safe workspace: humans and AI coding agents share this repository under rules enforced by git hooks (\`AGENTS.md\`)."
+else
+  README_LEAD="An agent-safe workspace for \`$PROJECT_NAME\`: humans and AI coding agents share this repository, with rules in \`AGENTS.md\` enforced by git hooks."
+fi
 cat << EOF > README.md
 # $PROJECT_NAME
 
 ${CI_BADGE:+$CI_BADGE
 }[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
+
+$README_LEAD
+
 <!-- Uncomment when CI, package.json version, or MCP server is live:
 ${EXTRA_COMMENTED_BADGES}[![Version](https://img.shields.io/github/package-json/v/rctruta/$PROJECT_NAME?label=version&color=blue)](package.json)
 [![MCP Server](https://img.shields.io/badge/MCP-stdio-7c3aed)](#mcp-server)
 -->
-
-An agent-safe workspace: humans and AI coding agents share this repository.
-The rules of engagement
-live in \`AGENTS.md\` — and they are **enforced by git hooks**, not merely
-written down.
 
 ## Guardrails
 - The pre-push hook refuses a dirty working tree — including untracked
@@ -762,11 +822,28 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
     echo "      gh auth refresh -h github.com -s workflow"
     echo "      gh repo create $PROJECT_NAME --source=. --remote=origin --push"
   else
-    read -p "  Visibility? [private/public] (default private) " VIS
-    case "$VIS" in public) VIS_FLAG="--public";; *) VIS_FLAG="--private";; esac
-    if gh repo create "$PROJECT_NAME" $VIS_FLAG --source=. --remote=origin --push; then
+    if [ "$WANT_PORTFOLIO" = "1" ]; then
+      read -p "  Visibility? [private/public] (default public for --portfolio) " VIS
+      case "$VIS" in private) VIS_FLAG="--private";; *) VIS_FLAG="--public";; esac
+    else
+      read -p "  Visibility? [private/public] (default private) " VIS
+      case "$VIS" in public) VIS_FLAG="--public";; *) VIS_FLAG="--private";; esac
+    fi
+    GH_CREATE_ARGS=("$PROJECT_NAME" "$VIS_FLAG" "--source=." "--remote=origin" "--push")
+    [ -n "$PROJECT_DESC" ] && GH_CREATE_ARGS+=(--description "$PROJECT_DESC")
+    if gh repo create "${GH_CREATE_ARGS[@]}"; then
       echo "  ✅ Created and pushed via gh's authenticated HTTPS — no SSH key required."
       REPO_SLUG=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)
+      if [ "$WANT_PORTFOLIO" = "1" ] && [ -n "$REPO_SLUG" ]; then
+        TOPIC_ARGS=(--add-topic portfolio)
+        [ -n "$PORTFOLIO_SECTION" ] && TOPIC_ARGS+=(--add-topic "$PORTFOLIO_SECTION")
+        if gh repo edit "$REPO_SLUG" "${TOPIC_ARGS[@]}" >/dev/null 2>&1; then
+          echo "  ✅ Portfolio topics set: portfolio${PORTFOLIO_SECTION:+, $PORTFOLIO_SECTION}."
+        else
+          echo "  ! Could not set topics automatically; run:"
+          echo "      gh repo edit $REPO_SLUG --add-topic portfolio${PORTFOLIO_SECTION:+ --add-topic $PORTFOLIO_SECTION}"
+        fi
+      fi
       echo ""
       # Layer 2 (branch protection) is a POLICY choice the human makes — offer
       # to apply it now, otherwise print the exact command to run in the
@@ -839,7 +916,17 @@ else
   echo "Next, when ready (no SSH key needed — gh uses an HTTPS token):"
   echo "    gh auth login -s workflow   # once per machine; choose HTTPS ('-s workflow'"
   echo "                                # lets the token push CI files)"
-  echo "    gh repo create $PROJECT_NAME --source=. --remote=origin --push"
+  if [ -n "$PROJECT_DESC" ]; then
+    echo "    gh repo create $PROJECT_NAME --source=. --remote=origin --description \"$PROJECT_DESC\" --push"
+  else
+    echo "    gh repo create $PROJECT_NAME --source=. --remote=origin --push"
+  fi
+  if [ "$WANT_PORTFOLIO" = "1" ]; then
+    echo "    gh repo edit --add-topic portfolio${PORTFOLIO_SECTION:+ --add-topic $PORTFOLIO_SECTION}"
+  else
+    echo "    # Tip: once ready for your portfolio, run:"
+    echo "    #   gh repo edit --description \"<summary>\" --add-topic portfolio --add-topic <ai-security|ai-evaluation|benchmarking|data-engineering>"
+  fi
 fi
 
 # 10. Open in VS Code (if available). The committed .vscode/settings.json pins

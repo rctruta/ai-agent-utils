@@ -142,6 +142,9 @@ echo "7) --help / -h prints usage without creating a directory"
 HELP_OUT="$(bash "$SCRIPT" --help)"
 echo "$HELP_OUT" | grep -q -- '--lite'
 echo "$HELP_OUT" | grep -q -- '--python'
+echo "$HELP_OUT" | grep -q -- '--portfolio'
+echo "$HELP_OUT" | grep -q -- '--description'
+echo "$HELP_OUT" | grep -q -- '--section'
 [ ! -e "$ROOT/--help" ]
 bash "$SCRIPT" -h >/dev/null
 
@@ -164,6 +167,22 @@ bash "$SCRIPT" --lite --python litepy "$ROOT" >/dev/null 2>&1
 [ -f "$ROOT/litepy/pyproject.toml" ]
 [ ! -e "$ROOT/litepy/requirements.txt" ]
 [ -x "$ROOT/litepy/.venv/bin/python" ]
+
+echo "8c) --portfolio / --description / --section: README first prose paragraph & topic validation"
+OUT_PORTFOLIO="$(printf 'N\nN\n' | bash "$SCRIPT" --python --portfolio --description "Deterministic evaluator for agent memory graphs." --section ai-evaluation portproj "$ROOT" 2>&1)"
+# First non-heading, non-badge prose line in README.md must be the project description (before HTML comments)
+FIRST_PROSE="$(awk '/^#/ || /^\[\!/ || /^$/ { next } { print; exit }' "$ROOT/portproj/README.md")"
+[ "$FIRST_PROSE" = "Deterministic evaluator for agent memory graphs." ]
+grep -q 'description = "Deterministic evaluator for agent memory graphs."' "$ROOT/portproj/pyproject.toml"
+echo "$OUT_PORTFOLIO" | grep -q -- '--add-topic portfolio --add-topic ai-evaluation'
+# Default README also starts with a real prose paragraph (not an HTML comment)
+PLAIN_FIRST_PROSE="$(awk '/^#/ || /^\[\!/ || /^$/ { next } { print; exit }' "$ROOT/plain/README.md")"
+case "$PLAIN_FIRST_PROSE" in "<!--"*) echo "  FAIL: README starts with HTML comment instead of prose" >&2; exit 1 ;; esac
+# Unknown section topic must be rejected up front
+if bash "$SCRIPT" --section not-a-valid-topic badtopic "$ROOT" >/dev/null 2>&1; then
+  echo "  FAIL: accepted an invalid --section topic" >&2; exit 1
+fi
+[ ! -e "$ROOT/badtopic" ]
 
 echo "9) the protection-call checker itself refuses and spares the right lines"
 # A checker is only trustworthy once it has been seen to do both. The dotted
