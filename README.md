@@ -1,7 +1,8 @@
 # ai-agent-utils
 
 [![CI](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml/badge.svg)](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml)
-[![ai-sec-gate](https://img.shields.io/pypi/v/ai-sec-gate?label=ai-sec-gate&color=blue)](https://github.com/rctruta/ai-sec-gate)
+[![Release](https://img.shields.io/github/v/tag/rctruta/ai-agent-utils?label=release&color=blue)](https://github.com/rctruta/ai-agent-utils/releases)
+[![ai-sec-gate L4](https://img.shields.io/github/actions/workflow/status/rctruta/ai-agent-utils/ci.yml?branch=main&label=ai-sec-gate%20L4)](https://github.com/rctruta/ai-sec-gate)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
 [![Docs: CC BY 4.0](https://img.shields.io/badge/Docs-CC_BY_4.0-8b5cf6.svg)](https://creativecommons.org/licenses/by/4.0/)
 
@@ -36,9 +37,10 @@ init-agent-project [OPTIONS] <project_name> [root_directory]
 | `--no-gates` | Skips `.gates/` and `pre-commit`; keeps `.githooks/pre-push`, `AGENTS.md`, `scratch/`, and optional Python/CI setup. |
 | `--lite` | Minimal workspace for quick prototypes or upstream issue reproductions: `git init`, `.gitignore`, minimal `README.md`, a lightweight `.githooks/pre-push` (dirty tree, tracked `.env`, and `gitleaks` if installed), and optional Python `uv` venv. Skips `.gates/`, `AGENTS.md`, `scratch/`, CI, and remote prompts. |
 | `--python` | Provisions a Python `pyproject.toml` and `uv` environment without prompting. |
+| `--owner <user>` | Sets the GitHub owner/org for generated README badges (defaults to `GITHUB_OWNER`, `git config github.user`, or `gh api user`). |
 | `--portfolio` | Configures GitHub portfolio metadata (`--description` + `portfolio` topic + optional section topic; defaults remote visibility prompt to `public`). |
 | `--description <text>` | Sets the one-line summary in `README.md`'s opening prose paragraph, `pyproject.toml`, and GitHub's About description. |
-| `--section <topic>` | Adds an optional portfolio section topic (`ai-security`, `ai-evaluation`, `benchmarking`, or `data-engineering`); implies `--portfolio`. |
+| `--section <topic>` | Adds an optional GitHub topic slug (e.g., `ai-security`, `ai-evaluation`, `benchmarking`, `data-engineering`); implies `--portfolio`. |
 | `-h`, `--help` | Prints usage and exits. |
 
 Examples:

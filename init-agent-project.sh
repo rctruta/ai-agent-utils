@@ -22,12 +22,13 @@ Options:
                          and gitleaks if installed), and optional Python uv venv.
                          Skips .gates/, AGENTS.md, scratch/, CI, and remote prompts.
   --python               Set up a Python pyproject.toml + uv venv without prompting
+  --owner <user>         GitHub owner/org for README badges (auto-detected via gh/git)
   --portfolio            Configure GitHub portfolio metadata (--description and
                          'portfolio' topic, plus optional section topic)
   --description <text>   One-line project summary (sets README first prose paragraph,
                          pyproject.toml description, and GitHub About description)
-  --section <topic>      Portfolio section topic: ai-security, ai-evaluation,
-                         benchmarking, or data-engineering (implies --portfolio)
+  --section <topic>      Optional GitHub topic slug (e.g. ai-security, ai-evaluation,
+                         benchmarking, data-engineering; implies --portfolio)
   -h, --help             Show this help message and exit
 USAGE
 }
@@ -35,11 +36,14 @@ USAGE
 validate_section_topic() {
   case "$1" in
     ""|none) PORTFOLIO_SECTION="" ;;
-    ai-security|ai-evaluation|benchmarking|data-engineering) PORTFOLIO_SECTION="$1" ;;
     *)
-      echo "Error: invalid portfolio section topic '$1'." >&2
-      echo "  Allowed: ai-security, ai-evaluation, benchmarking, data-engineering (or 'none')." >&2
-      exit 2
+      if printf '%s' "$1" | grep -Eq '^[a-z0-9][a-z0-9-]{0,49}$'; then
+        PORTFOLIO_SECTION="$1"
+      else
+        echo "Error: invalid GitHub topic slug '$1'." >&2
+        echo "  Use lowercase letters, digits, and hyphens (e.g. ai-security, benchmarking)." >&2
+        exit 2
+      fi
       ;;
   esac
 }
@@ -47,6 +51,7 @@ validate_section_topic() {
 WANT_GATES=1
 LITE_MODE=0
 IS_PYTHON=""
+REPO_OWNER="${GITHUB_OWNER:-}"
 WANT_PORTFOLIO=0
 PROJECT_DESC=""
 PORTFOLIO_SECTION=""
@@ -59,6 +64,11 @@ while [ $# -gt 0 ]; do
     --no-gates)    WANT_GATES=0 ;;
     --lite)        LITE_MODE=1; WANT_GATES=0 ;;
     --python)      IS_PYTHON=y ;;
+    --owner)
+      [ $# -ge 2 ] || { echo "Error: --owner requires an argument." >&2; exit 2; }
+      REPO_OWNER="$2"; shift ;;
+    --owner=*)
+      REPO_OWNER="${1#*=}" ;;
     --portfolio)   WANT_PORTFOLIO=1 ;;
     --description)
       [ $# -ge 2 ] || { echo "Error: --description requires an argument." >&2; exit 2; }
@@ -639,12 +649,27 @@ EOF
 # README stub — leave the new project self-documenting (ironically, the
 # generator had none). $PROJECT_NAME expands; backticks are escaped to stay
 # literal in this unquoted heredoc.
+if [ -z "$REPO_OWNER" ]; then
+  REPO_OWNER="$(git config --get github.user 2>/dev/null || true)"
+fi
+if [ -z "$REPO_OWNER" ] && [ "${SB_SKIP_AUTOUPDATE:-0}" != "1" ] && command -v gh >/dev/null 2>&1; then
+  REPO_OWNER="$(gh api user -q .login 2>/dev/null || true)"
+fi
+REPO_OWNER="${REPO_OWNER:-<owner>}"
+
 if [[ "$IS_PYTHON" =~ ^[Yy]$ ]]; then
-  CI_BADGE="[![CI](https://github.com/rctruta/$PROJECT_NAME/actions/workflows/ci.yml/badge.svg)](https://github.com/rctruta/$PROJECT_NAME/actions/workflows/ci.yml)"
+  CI_BADGE="[![CI](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml/badge.svg)](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml)"
+  if [ "$WANT_GATES" = "1" ]; then
+    SEC_BADGE="[![ai-sec-gate L4](https://img.shields.io/github/actions/workflow/status/$REPO_OWNER/$PROJECT_NAME/ci.yml?branch=main&label=ai-sec-gate%20L4)](https://github.com/rctruta/ai-sec-gate)"
+  else
+    SEC_BADGE=""
+  fi
   EXTRA_COMMENTED_BADGES=""
 else
   CI_BADGE=""
-  EXTRA_COMMENTED_BADGES="[![CI](https://github.com/rctruta/$PROJECT_NAME/actions/workflows/ci.yml/badge.svg)](https://github.com/rctruta/$PROJECT_NAME/actions/workflows/ci.yml)
+  SEC_BADGE=""
+  EXTRA_COMMENTED_BADGES="[![CI](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml/badge.svg)](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml)
+[![ai-sec-gate L4](https://img.shields.io/github/actions/workflow/status/$REPO_OWNER/$PROJECT_NAME/ci.yml?branch=main&label=ai-sec-gate%20L4)](https://github.com/rctruta/ai-sec-gate)
 "
 fi
 if [ -n "$PROJECT_DESC" ]; then
@@ -653,11 +678,6 @@ if [ -n "$PROJECT_DESC" ]; then
 An agent-safe workspace: humans and AI coding agents share this repository under rules enforced by git hooks (\`AGENTS.md\`)."
 else
   README_LEAD="An agent-safe workspace for \`$PROJECT_NAME\`: humans and AI coding agents share this repository, with rules in \`AGENTS.md\` enforced by git hooks."
-fi
-if [ "$WANT_GATES" = "1" ]; then
-  SEC_BADGE="[![ai-sec-gate](https://img.shields.io/pypi/v/ai-sec-gate?label=ai-sec-gate&color=blue)](https://github.com/rctruta/ai-sec-gate)"
-else
-  SEC_BADGE=""
 fi
 cat << EOF > README.md
 # $PROJECT_NAME
@@ -670,8 +690,8 @@ ${CI_BADGE:+$CI_BADGE
 $README_LEAD
 
 <!-- Uncomment when CI, git release tag, package.json version, or MCP server is live:
-${EXTRA_COMMENTED_BADGES}[![Release](https://img.shields.io/github/v/tag/rctruta/$PROJECT_NAME?label=release&color=0d9488)](https://github.com/rctruta/$PROJECT_NAME/releases)
-[![Version](https://img.shields.io/github/package-json/v/rctruta/$PROJECT_NAME?label=version&color=blue)](package.json)
+${EXTRA_COMMENTED_BADGES}[![Release](https://img.shields.io/github/v/tag/$REPO_OWNER/$PROJECT_NAME?label=release&color=0d9488)](https://github.com/$REPO_OWNER/$PROJECT_NAME/releases)
+[![Version](https://img.shields.io/github/package-json/v/$REPO_OWNER/$PROJECT_NAME?label=version&color=blue)](package.json)
 [![MCP Server](https://img.shields.io/badge/MCP-stdio-7c3aed)](#mcp-server)
 -->
 

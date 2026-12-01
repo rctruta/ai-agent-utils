@@ -51,12 +51,14 @@ grep -q 'same-tree commit lock' "$ROOT/locked/AGENTS.md"
 grep -q 'Optional same-tree lock' "$ROOT/locked/README.md"
 
 echo "5) python path: CI workflow provisioned, committed, job named 'test'"
-run 'y\nN\nN\n' py
+run 'y\nN\nN\n' py --owner octocat
 [ -f "$ROOT/py/.github/workflows/ci.yml" ]
 grep -q '^  test:' "$ROOT/py/.github/workflows/ci.yml"
 (cd "$ROOT/py" && git ls-files | grep -q 'workflows/ci.yml')
 grep -q 'pytest' "$ROOT/py/pyproject.toml"
 [ ! -e "$ROOT/py/requirements.txt" ]
+grep -q 'github.com/octocat/py/actions/workflows/ci.yml' "$ROOT/py/README.md"
+grep -q 'status/octocat/py/ci.yml?branch=main&label=ai-sec-gate%20L4' "$ROOT/py/README.md"
 
 echo "5b) gates: installed by default and skippable (proven end-to-end in 5e)"
 [ -f "$ROOT/plain/.gates/FACTS.yaml" ]
@@ -174,8 +176,8 @@ echo "$OUT_PORTFOLIO" | grep -q -- '--add-topic portfolio --add-topic ai-evaluat
 # Default README also starts with a real prose paragraph (not an HTML comment)
 PLAIN_FIRST_PROSE="$(awk '/^#/ || /^\[\!/ || /^$/ { next } { print; exit }' "$ROOT/plain/README.md")"
 case "$PLAIN_FIRST_PROSE" in "<!--"*) echo "  FAIL: README starts with HTML comment instead of prose" >&2; exit 1 ;; esac
-# Unknown section topic must be rejected up front
-if bash "$SCRIPT" --section not-a-valid-topic badtopic "$ROOT" >/dev/null 2>&1; then
+# Invalid GitHub topic slug must be rejected up front
+if bash "$SCRIPT" --section "Invalid Topic!" badtopic "$ROOT" >/dev/null 2>&1; then
   echo "  FAIL: accepted an invalid --section topic" >&2; exit 1
 fi
 [ ! -e "$ROOT/badtopic" ]
