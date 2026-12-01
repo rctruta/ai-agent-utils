@@ -51,9 +51,11 @@ jobs:
             pre-commit run --all-files
           fi
 
-      - name: Audit dependencies
+      - name: Audit dependencies and Level-4 security posture
         run: |
           pip-audit
+          pip install git+https://github.com/rctruta/ai-sec-gate@22f3b1fcba8ed523f0b8aa2096e7f2c0158132dc
+          ai-sec-gate check . --prove --min-level 4
 
       - name: Run the test suite
         env:

@@ -612,7 +612,7 @@ jobs:
           export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
           export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
           sh .gates/tests/prove_gates.sh
-          uvx --from git+https://github.com/rctruta/ai-sec-gate@fe9b6505323b8318cc7e65f924231a8b084e471c ai-sec-gate check . --prove --min-level 4
+          uvx --from git+https://github.com/rctruta/ai-sec-gate@22f3b1fcba8ed523f0b8aa2096e7f2c0158132dc ai-sec-gate check . --prove --min-level 4
 EOF
 
   # Venv initialization
