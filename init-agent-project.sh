@@ -575,10 +575,6 @@ jobs:
           uv sync
           git config core.hooksPath .githooks   # hooks do not clone
           .venv/bin/pytest
-          AUDIT_REQS="$(mktemp)"
-          uv pip freeze --python .venv/bin/python > "$AUDIT_REQS"
-          uvx pip-audit --no-deps --disable-pip -r "$AUDIT_REQS"
-          rm -f "$AUDIT_REQS"
           if [ -f package.json ] && command -v npm >/dev/null 2>&1; then
             npm test
             [ -f package-lock.json ] && npm audit --audit-level=high
@@ -598,6 +594,7 @@ jobs:
           [ -d .gates ] || { echo "no .gates in this repository"; exit 0; }
           # The pre-commit hook refuses to pass without its runner.
           command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
+          uv sync
           git config core.hooksPath .githooks   # hooks do not clone
           for g in .gates/*.py; do
             # check_outbound and check_wheel read a named file, not the
@@ -612,9 +609,7 @@ jobs:
           export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
           export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
           sh .gates/tests/prove_gates.sh
-          # prove_gates.sh above already proved the hooks block planted violations;
-          # here ai-sec-gate verifies semantic AST rules and repository posture.
-          uvx --from git+https://github.com/rctruta/ai-sec-gate@22f3b1fcba8ed523f0b8aa2096e7f2c0158132dc ai-sec-gate check . --min-level 3
+          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4
 EOF
 
   # Venv initialization
@@ -660,7 +655,7 @@ else
   README_LEAD="An agent-safe workspace for \`$PROJECT_NAME\`: humans and AI coding agents share this repository, with rules in \`AGENTS.md\` enforced by git hooks."
 fi
 if [ "$WANT_GATES" = "1" ]; then
-  SEC_BADGE="[![ai-sec-gate](https://img.shields.io/github/v/tag/rctruta/ai-sec-gate?label=ai-sec-gate&color=blue)](https://github.com/rctruta/ai-sec-gate)"
+  SEC_BADGE="[![ai-sec-gate](https://img.shields.io/pypi/v/ai-sec-gate?label=ai-sec-gate&color=blue)](https://github.com/rctruta/ai-sec-gate)"
 else
   SEC_BADGE=""
 fi
@@ -775,7 +770,14 @@ fi
 # trailing-whitespace rewrite files rather than only reporting, so running
 # those two fixers up front means `git commit` below runs the full
 # .githooks/pre-commit gate suite once on an already-normalized index.
+# Freeze hook revs to the latest release tags' 40-char SHAs on bootstrap so
+# newly seeded projects pick up new releases (e.g. ai-sec-gate) automatically
+# without manual SHA edits. Falls back silently to the template's frozen SHAs
+# when offline, and can be skipped in multi-fixture test suites via SB_SKIP_AUTOUPDATE=1.
 if [ -f .pre-commit-config.yaml ] && command -v pre-commit >/dev/null 2>&1; then
+  if [ "${SB_SKIP_AUTOUPDATE:-0}" != "1" ]; then
+    pre-commit autoupdate --freeze --repo https://github.com/rctruta/ai-sec-gate >/dev/null 2>&1 || true
+  fi
   pre-commit run end-of-file-fixer trailing-whitespace --all-files >/dev/null 2>&1 || true
   git add .
 fi

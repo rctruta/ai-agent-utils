@@ -28,7 +28,7 @@ jobs:
           pre-commit run --all-files
           uv venv .venv
           uv pip install --python .venv/bin/python -e ".[dev]"
-          uvx --from git+https://github.com/rctruta/ai-sec-gate@22f3b1fcba8ed523f0b8aa2096e7f2c0158132dc ai-sec-gate check . --prove --with-deps-audit --min-level 4
+          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4
           rm -rf .venv
       - name: Run generator checks
         run: |
