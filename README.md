@@ -35,6 +35,9 @@ init-agent-project [OPTIONS] <project_name> [root_directory]
 | `--no-gates` | Skips `.gates/` and `pre-commit`; keeps `.githooks/pre-push`, `AGENTS.md`, `scratch/`, and optional Python/CI setup. |
 | `--lite` | Minimal workspace for quick prototypes or upstream issue reproductions: `git init`, `.gitignore`, minimal `README.md`, a lightweight `.githooks/pre-push` (dirty tree, tracked `.env`, and `gitleaks` if installed), and optional Python `uv` venv. Skips `.gates/`, `AGENTS.md`, `scratch/`, CI, and remote prompts. |
 | `--python` | Provisions a Python `pyproject.toml` and `uv` environment without prompting. |
+| `--portfolio` | Configures GitHub portfolio metadata (`--description` + `portfolio` topic + optional section topic; defaults remote visibility prompt to `public`). |
+| `--description <text>` | Sets the one-line summary in `README.md`'s opening prose paragraph, `pyproject.toml`, and GitHub's About description. |
+| `--section <topic>` | Adds an optional portfolio section topic (`ai-security`, `ai-evaluation`, `benchmarking`, or `data-engineering`); implies `--portfolio`. |
 | `-h`, `--help` | Prints usage and exits. |
 
 Examples:
@@ -42,6 +45,11 @@ Examples:
 ```bash
 # Full agent-safe workspace (interactive)
 init-agent-project my-service
+
+# Portfolio-ready Python project with description and section topic
+init-agent-project --python --portfolio \
+  --description "Semantic security verifier and active hook prover." \
+  --section ai-security my-sec-tool
 
 # Non-interactive throwaway or upstream issue repro with Python
 init-agent-project --lite --python issue-repro /tmp
@@ -51,12 +59,12 @@ init-agent-project --lite --python issue-repro /tmp
 
 | Path | What it does |
 | --- | --- |
-| `.githooks/pre-commit` | Runs `pre-commit` (`ruff`, `gitleaks`, AST/YAML/TOML checks, private-key detection) and the `.gates/` checks on every commit. |
+| `.githooks/pre-commit` | Runs `pre-commit` (`ruff` `E9/F/B/S` including Bandit security rules, `gitleaks`, AST/YAML/TOML checks, private-key detection) and the `.gates/` checks on every commit. |
 | `.githooks/pre-push` | Refuses a dirty working tree (including untracked files) and runs `pytest` / `npm test` when present. |
 | `.gates/` | Stdlib-only Python gates for claim integrity (`verify.py`, `scan.py`), hardcoded duplicates (`no_hardcoding.py`), dead modules (`no_orphans.py`), external `scratch/` (`scratch_external.py`), script standards (`check_script_standards.py`), and publishing contracts (`check_publish_contract.py`). See [GATES.md](GATES.md) for the full registry and `.gates/tests/prove_gates.sh` for the self-tests. |
-| `.pre-commit-config.yaml`, `.gitleaks.toml`, `ruff.toml` | Standard checks pinned and reviewable in diffs, including home-directory path detection. |
+| `.pre-commit-config.yaml`, `.gitleaks.toml`, `ruff.toml` | Standard checks pinned and reviewable in diffs, including Bandit (`S`) security linting and home-directory path detection. |
 | `scratch` | Symlink to a directory outside the repository (`$AGENT_NOTES_ROOT/<project>`, default `~/scratch/<project>`). Git refuses to stage files through a symlink. |
-| `.github/workflows/ci.yml` | Runs tests and the same `.gates/` + `prove_gates.sh` suite on pull requests, with SHA-pinned actions and cached `pre-commit` environments. |
+| `.github/workflows/ci.yml` | Runs `uv sync`, `pytest`, dependency vulnerability auditing (`pip-audit` / `npm audit`), and the `.gates/` + `prove_gates.sh` suite on pull requests, with 40-char SHA-pinned actions and cached `pre-commit` environments. |
 | `AGENTS.md`, `.claude/`, `.cursor/` | Short contract and editor adapters describing the enforced rules. |
 
 Gate engines in `.gates/` are generic mechanism. Project-specific paths, thresholds, and exclusions are declared in `pyproject.toml` under `[tool.gates.*]` (or `.gates.toml`) and read with `tomllib`.
