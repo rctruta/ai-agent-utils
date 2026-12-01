@@ -7,6 +7,7 @@
 set -e
 cd "$(dirname "$0")/.."
 SCRIPT="$PWD/init-agent-project.sh"
+export SB_SKIP_AUTOUPDATE=1
 
 echo "1) script parses and this repo's own pre-commit hook is wired"
 bash -n "$SCRIPT"
