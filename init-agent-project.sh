@@ -612,6 +612,7 @@ jobs:
           export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
           export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
           sh .gates/tests/prove_gates.sh
+          uvx --from git+https://github.com/rctruta/ai-sec-gate@fe9b6505323b8318cc7e65f924231a8b084e471c ai-sec-gate check . --prove --min-level 4
 EOF
 
   # Venv initialization
@@ -656,16 +657,24 @@ An agent-safe workspace: humans and AI coding agents share this repository under
 else
   README_LEAD="An agent-safe workspace for \`$PROJECT_NAME\`: humans and AI coding agents share this repository, with rules in \`AGENTS.md\` enforced by git hooks."
 fi
+if [ "$WANT_GATES" = "1" ]; then
+  SEC_BADGE="[![ai-sec-gate](https://img.shields.io/github/v/tag/rctruta/ai-sec-gate?label=ai-sec-gate&color=blue)](https://github.com/rctruta/ai-sec-gate)"
+else
+  SEC_BADGE=""
+fi
 cat << EOF > README.md
 # $PROJECT_NAME
 
 ${CI_BADGE:+$CI_BADGE
+}${SEC_BADGE:+$SEC_BADGE
 }[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
+[![Docs: CC BY 4.0](https://img.shields.io/badge/Docs-CC_BY_4.0-8b5cf6.svg)](https://creativecommons.org/licenses/by/4.0/)
 
 $README_LEAD
 
-<!-- Uncomment when CI, package.json version, or MCP server is live:
-${EXTRA_COMMENTED_BADGES}[![Version](https://img.shields.io/github/package-json/v/rctruta/$PROJECT_NAME?label=version&color=blue)](package.json)
+<!-- Uncomment when CI, git release tag, package.json version, or MCP server is live:
+${EXTRA_COMMENTED_BADGES}[![Release](https://img.shields.io/github/v/tag/rctruta/$PROJECT_NAME?label=release&color=0d9488)](https://github.com/rctruta/$PROJECT_NAME/releases)
+[![Version](https://img.shields.io/github/package-json/v/rctruta/$PROJECT_NAME?label=version&color=blue)](package.json)
 [![MCP Server](https://img.shields.io/badge/MCP-stdio-7c3aed)](#mcp-server)
 -->
 

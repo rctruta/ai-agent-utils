@@ -16,7 +16,7 @@
 ## 1. Local & Remote Gates
 
 - **Local Commit Gate (`.githooks/pre-commit`):**
-  - Runs `pre-commit` (`ruff` `E9/F/B/S`, `gitleaks` secrets + home-path rules, `check-ast`, `check-yaml`, `check-toml`, `detect-private-key`, `check-added-large-files`).
+  - Runs `pre-commit` (`ruff` `E9/F/B/S`, `gitleaks` secrets + home-path rules, `ai-sec-gate` semantic crypto/auth & posture check, `check-ast`, `check-yaml`, `check-toml`, `detect-private-key`, `check-added-large-files`).
 - **Local Push Gate (`.githooks/pre-push`):**
   - Refuses to push a dirty working tree (including untracked files).
   - Runs `pytest tests/ -q` and `sh tests/ci_checks.sh` (full generator + gate-proof suite); push aborts on any failure.

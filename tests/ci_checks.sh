@@ -169,7 +169,7 @@ bash "$SCRIPT" --lite --python litepy "$ROOT" >/dev/null 2>&1
 [ -x "$ROOT/litepy/.venv/bin/python" ]
 
 echo "8c) --portfolio / --description / --section: README first prose paragraph & topic validation"
-OUT_PORTFOLIO="$(printf 'N\nN\n' | bash "$SCRIPT" --python --portfolio --description "Deterministic evaluator for agent memory graphs." --section ai-evaluation portproj "$ROOT" 2>&1)"
+OUT_PORTFOLIO="$(printf 'N\nN\n' | bash "$SCRIPT" --no-gates --python --portfolio --description "Deterministic evaluator for agent memory graphs." --section ai-evaluation portproj "$ROOT" 2>&1)"
 # First non-heading, non-badge prose line in README.md must be the project description (before HTML comments)
 FIRST_PROSE="$(awk '/^#/ || /^\[\!/ || /^$/ { next } { print; exit }' "$ROOT/portproj/README.md")"
 [ "$FIRST_PROSE" = "Deterministic evaluator for agent memory graphs." ]
