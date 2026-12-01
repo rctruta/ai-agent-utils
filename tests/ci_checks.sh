@@ -43,7 +43,7 @@ grep -q 'check_script_standards.py' "$ROOT/plain/.githooks/pre-commit"
 ! grep -q 'agent-lock' "$ROOT/plain/README.md"
 
 echo "4) lock opt-in path: helper + pre-commit + documented"
-run 'N\ny\nN\n' locked
+run 'N\ny\nN\n' locked --no-gates
 [ -x "$ROOT/locked/agent-lock" ]
 [ -f "$ROOT/locked/.githooks/pre-commit" ]
 grep -q 'same-tree commit lock' "$ROOT/locked/AGENTS.md"
@@ -57,23 +57,13 @@ grep -q '^  test:' "$ROOT/py/.github/workflows/ci.yml"
 grep -q 'pytest' "$ROOT/py/pyproject.toml"
 [ ! -e "$ROOT/py/requirements.txt" ]
 
-echo "5b) gates: installed by default, provable, and skippable"
+echo "5b) gates: installed by default and skippable (proven end-to-end in 5e)"
 [ -f "$ROOT/plain/.gates/FACTS.yaml" ]
 [ -x "$ROOT/plain/.gates/verify.py" ]
 [ -x "$ROOT/plain/.gates/scan.py" ]
 [ -f "$ROOT/plain/.claude/skills/gates/SKILL.md" ]
 [ -f "$ROOT/plain/.cursor/rules/gates.mdc" ]
 grep -q 'Claim integrity (enforced)' "$ROOT/plain/AGENTS.md"
-# every gate must actually fire, and the hook must be proven through git:
-# a proof that was skipped prints nothing, so its line is required here
-(cd "$ROOT/plain" && ./.gates/tests/prove_gates.sh >"$ROOT/prove.log" 2>&1) || {
-  echo "  FAIL: the gate proofs fail in a freshly seeded project" >&2
-  grep -vE '^  PASS ' "$ROOT/prove.log" >&2; exit 1; }
-for proof in 'accepts a clean staged file' 'refuses a violating staged file'; do
-  grep -q "PASS  the pre-commit hook $proof end to end" "$ROOT/prove.log" || {
-    echo "  FAIL: the end-to-end hook proof did not run: no '$proof' line" >&2
-    grep -vE '^  PASS ' "$ROOT/prove.log" >&2; exit 1; }
-done
 # --no-gates restores the minimal path
 run 'N\nN\nN\n' nogates --no-gates
 [ ! -e "$ROOT/nogates/.gates" ]
@@ -91,7 +81,7 @@ printf '#!/bin/sh\necho OPENED >> "$FAKE_LOG"\n' > "$FAKEBIN/code"
 chmod +x "$FAKEBIN/code"
 FAKE_LOG="$FAKEBIN/opened.log"
 export FAKE_LOG
-PATH="$FAKEBIN:$PATH" run 'N\nN\nN\n' noeditor
+PATH="$FAKEBIN:$PATH" run 'N\nN\nN\n' noeditor --no-gates
 [ ! -f "$FAKE_LOG" ]
 rm -rf "$FAKEBIN"
 
@@ -119,6 +109,11 @@ for job in test gates; do
      GIT_CONFIG_SYSTEM=/dev/null sh -e "$ROOT/$job.sh" >"$ROOT/$job.log" 2>&1) || {
     echo "  FAIL: seeded CI job '$job' fails on a fresh clone" >&2
     tail -15 "$ROOT/$job.log" >&2; exit 1; }
+done
+for proof in 'accepts a clean staged file' 'refuses a violating staged file'; do
+  grep -q "PASS  the pre-commit hook $proof end to end" "$ROOT/gates.log" || {
+    echo "  FAIL: the end-to-end hook proof did not run: no '$proof' line" >&2
+    grep -vE '^  PASS ' "$ROOT/gates.log" >&2; exit 1; }
 done
 
 echo "5f) invoked through a symlink, the gates are still found"
