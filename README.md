@@ -76,9 +76,18 @@ Gate engines in `.gates/` are generic mechanism. Project-specific paths, thresho
 - **Local hooks are bypassable.** `--no-verify` skips local hooks; GitHub branch protection requiring the `test` CI status check is layer 2.
 - **Private repositories on free GitHub plans** do not support branch protection via the API; the initializer prints the exact command to run once eligible.
 
-## Verification
+## Verification & Runtime Overhead
 
-The generator tests itself on throwaway workspaces, proves every gate fires on a planted violation, and executes the generated CI jobs from fresh clones:
+Seeded repositories carry only lightweight, cached hooks; the ~20-second multi-repo generator suite (`tests/ci_checks.sh`) exists **only inside `ai-agent-utils` itself** to test the bootstrapper.
+
+| Scope | Trigger | What runs | Warm runtime |
+| --- | --- | --- | --- |
+| **Seeded repo** | `init-agent-project` | Workspace files, `uv sync`, initial commit (`--lite` is < 1 s) | ~2 s |
+| **Seeded repo** | `git commit` | Cached `pre-commit` (`ruff`, `gitleaks`, `ai-sec-gate`) + stdlib `.gates/` | ~1 s |
+| **Seeded repo** | `git push` | Clean-tree check + the project's own `pytest` / `npm test` | < 1 s + test suite |
+| **`ai-agent-utils` only** | `git push` / CI | `tests/ci_checks.sh` (seeds throwaway repos, runs 46 gate probes + fresh-clone CI jobs) | ~20 s |
+
+To run the generator's full self-test suite manually:
 
 ```bash
 bash tests/ci_checks.sh

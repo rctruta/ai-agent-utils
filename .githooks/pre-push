@@ -49,7 +49,7 @@ fi
 # The generator checks are this repository's real suite: they seed throwaway
 # projects and assert what the seed produced.
 if [ -f tests/ci_checks.sh ]; then
-  echo "Running the generator checks..."
+  echo "Running generator self-tests (~20s: seeds throwaway repos & proves gates; ai-agent-utils only, not in seeded projects)..."
   sh tests/ci_checks.sh >/dev/null
 fi
 
