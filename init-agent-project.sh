@@ -574,6 +574,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # Weekly Monday 12:00 UTC: re-audits dependencies & refreshes live posture badge
+    - cron: "0 12 * * 1"
+
+permissions:
+  contents: read
 
 jobs:
   test:   # this job name is the required status-check context
@@ -592,6 +598,8 @@ jobs:
 
   gates:  # the hooks are local policy and bypassable; this copy is not
     runs-on: ubuntu-26.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
@@ -619,7 +627,23 @@ jobs:
           export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
           export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
           sh .gates/tests/prove_gates.sh
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4
+          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json
+      - name: Publish live security posture badge to badges branch
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        run: |
+          [ -f /tmp/sec-posture.json ] || exit 0
+          REMOTE_URL="$(git config --get remote.origin.url)"
+          AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
+          BADGE_TMP="$(mktemp -d)"
+          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
+          git -C "$BADGE_TMP" init -q -b badges
+          git -C "$BADGE_TMP" config user.name "github-actions[bot]"
+          git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
+          git -C "$BADGE_TMP" add sec-posture.json
+          git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
+          git -C "$BADGE_TMP" push -f "$REMOTE_URL" badges:refs/heads/badges
+          rm -rf "$BADGE_TMP"
 EOF
 
   # Venv initialization
@@ -660,7 +684,7 @@ REPO_OWNER="${REPO_OWNER:-<owner>}"
 if [[ "$IS_PYTHON" =~ ^[Yy]$ ]]; then
   CI_BADGE="[![CI](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml/badge.svg)](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml)"
   if [ "$WANT_GATES" = "1" ]; then
-    SEC_BADGE="[![ai-sec-gate L4](https://img.shields.io/github/actions/workflow/status/$REPO_OWNER/$PROJECT_NAME/ci.yml?branch=main&label=ai-sec-gate%20L4)](https://github.com/rctruta/ai-sec-gate)"
+    SEC_BADGE="[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/$REPO_OWNER/$PROJECT_NAME/badges/sec-posture.json)](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml)"
   else
     SEC_BADGE=""
   fi
@@ -669,7 +693,7 @@ else
   CI_BADGE=""
   SEC_BADGE=""
   EXTRA_COMMENTED_BADGES="[![CI](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml/badge.svg)](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml)
-[![ai-sec-gate L4](https://img.shields.io/github/actions/workflow/status/$REPO_OWNER/$PROJECT_NAME/ci.yml?branch=main&label=ai-sec-gate%20L4)](https://github.com/rctruta/ai-sec-gate)
+[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/$REPO_OWNER/$PROJECT_NAME/badges/sec-posture.json)](https://github.com/$REPO_OWNER/$PROJECT_NAME/actions/workflows/ci.yml)
 "
 fi
 if [ -n "$PROJECT_DESC" ]; then
