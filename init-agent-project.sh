@@ -22,6 +22,7 @@ Options:
                          and gitleaks if installed), and optional Python uv venv.
                          Skips .gates/, AGENTS.md, scratch/, CI, and remote prompts.
   --python               Set up a Python pyproject.toml + uv venv without prompting
+  --lock                 Add optional same-tree agent-lock helper (off by default)
   --owner <user>         GitHub owner/org for README badges (auto-detected via gh/git)
   --portfolio            Configure GitHub portfolio metadata (--description and
                          'portfolio' topic, plus optional section topic)
@@ -51,6 +52,7 @@ validate_section_topic() {
 WANT_GATES=1
 LITE_MODE=0
 IS_PYTHON=""
+WANT_LOCK="N"
 REPO_OWNER="${GITHUB_OWNER:-}"
 WANT_PORTFOLIO=0
 PROJECT_DESC=""
@@ -64,6 +66,7 @@ while [ $# -gt 0 ]; do
     --no-gates)    WANT_GATES=0 ;;
     --lite)        LITE_MODE=1; WANT_GATES=0 ;;
     --python)      IS_PYTHON=y ;;
+    --lock)        WANT_LOCK=y ;;
     --owner)
       [ $# -ge 2 ] || { echo "Error: --owner requires an argument." >&2; exit 2; }
       REPO_OWNER="$2"; shift ;;
@@ -246,12 +249,9 @@ EOF
   exit 0
 fi
 
-# The same-tree commit lock is OPTIONAL and narrow: it only helps two agents
-# sharing ONE working directory (with distinct AGENT_IDs), and gives zero
-# protection across clones/worktrees. For almost everyone the discipline —
-# branches + PRs + branch protection — is the real answer. Default: no.
-read -p "Add the optional same-tree agent-lock? (most projects don't need it) [y/N] " WANT_LOCK
-WANT_LOCK=${WANT_LOCK:-N}
+# The same-tree commit lock is OPTIONAL (opt in with --lock): it only helps two
+# agents sharing ONE working directory with distinct AGENT_IDs, and gives zero
+# protection across clones/worktrees. Branch protection is the real boundary.
 
 # 3. Create AGENTS.md (a map of the gates — deliberately short)
 # Design note: prose an agent re-reads every turn is expensive and does not
@@ -505,16 +505,14 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# A gate that reads a named file instead of the git index is given one.
-FILE_ARGS = {"check_outbound.py": ["--no-private", "README.md"]}
-
-
 def test_gates_are_installed_and_runnable():
     """Every gate exists and runs. Exit 1 is a finding; a crash is a defect."""
     gates = sorted((ROOT / ".gates").glob("check_*.py"))
     assert gates, "no gates in .gates/ -- this workspace is not protected"
     for g in gates:
-        r = subprocess.run([sys.executable, str(g), *FILE_ARGS.get(g.name, [])], cwd=ROOT,
+        if g.name == "check_wheel.py":
+            continue  # runs against a built wheel in dist/, not the worktree
+        r = subprocess.run([sys.executable, str(g)], cwd=ROOT,
                            capture_output=True, text=True, timeout=60)
         assert r.returncode in (0, 1), (
             f"{g.name} crashed with exit {r.returncode}: {r.stderr[-200:]}")

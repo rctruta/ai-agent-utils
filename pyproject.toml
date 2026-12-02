@@ -4,22 +4,51 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-agent-utils"
-version = "0.3.0"
-description = "Developer toolkit for AI coding agents: git guardrails, agent contracts, and claim integrity gates."
+version = "0.4.0"
+description = "Workspace bootstrapper for human-agent repositories with git-hook guardrails and Level-4 ai-sec-gate verification out of the box."
 readme = "README.md"
+license = { file = "LICENSE" }
 authors = [
-    { name = "Ramona C. Truta" }
+    { name = "Ramona C. Truta" },
 ]
 requires-python = ">=3.11"
 dependencies = []
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: POSIX",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Security",
+]
 
-[project.optional-dependencies]
+[project.urls]
+Homepage = "https://github.com/rctruta/ai-agent-utils"
+Repository = "https://github.com/rctruta/ai-agent-utils"
+Issues = "https://github.com/rctruta/ai-agent-utils/issues"
+
+[project.scripts]
+init-agent-project = "ai_agent_utils.cli:main"
+
+[dependency-groups]
 dev = [
     "pytest>=8.0.0",
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["."]
+packages = ["src/ai_agent_utils"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"init-agent-project.sh" = "ai_agent_utils/_bundle/init-agent-project.sh"
+"templates/install_gates.sh" = "ai_agent_utils/_bundle/templates/install_gates.sh"
+"templates/pre-commit-config.yaml" = "ai_agent_utils/_bundle/templates/pre-commit-config.yaml"
+"templates/ruff.toml" = "ai_agent_utils/_bundle/templates/ruff.toml"
+"templates/gitleaks.toml" = "ai_agent_utils/_bundle/templates/gitleaks.toml"
+"templates/gates" = "ai_agent_utils/_bundle/templates/gates"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

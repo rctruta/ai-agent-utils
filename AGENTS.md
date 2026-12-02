@@ -62,8 +62,9 @@ messages and pull-request text, can be read by anyone and stays in history.
 
 ## 2. Project Architecture & Tools
 
-- **Initialization Script (`init-agent-project.sh`):** Provisions new workspaces across three modes (`--gates` full default, `--no-gates`, and `--lite` quick prototype / issue-repro), optional non-interactive Python (`--python` using `pyproject.toml` + `uv sync`), and optional GitHub portfolio metadata (`--portfolio`, `--description`, `--section`).
-- **Templates (`templates/`):** Canonical gate scripts (`templates/gates/`, documented in `GATES.md`), pre-commit/ruff/gitleaks configs, and SHA-pinned CI workflow templates (`templates/ci/test.yaml`).
+- **Python CLI Wrapper (`src/ai_agent_utils/`):** Thin zero-dependency Hatchling package exposing `init-agent-project` (resolving bundled `init-agent-project.sh` + `templates/` in wheels or directly from a source checkout). Published to PyPI via OIDC in `.github/workflows/release.yml`.
+- **Initialization Script (`init-agent-project.sh`):** Provisions new workspaces across three modes (`--gates` full default with Level-4 `ai-sec-gate`, `--no-gates`, and `--lite` quick prototype / issue-repro), optional Python (`--python` using `pyproject.toml` + `uv sync`), optional `--lock`, owner-agnostic badges (`--owner`), and optional portfolio metadata (`--portfolio`, `--description`, `--section`).
+- **Templates (`templates/`):** Canonical gate scripts (`templates/gates/`, documented in `GATES.md`), pre-commit/ruff/gitleaks configs, and installer scripts.
 - **Package Specification:** `pyproject.toml` (Hatchling backend, Python >= 3.11 for stdlib `tomllib`).
 
 ---
@@ -74,8 +75,7 @@ If working in a fresh clone, activate git hooks:
 
 ```bash
 git config core.hooksPath .githooks
-uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
+uv sync
 ```
 
 ---
