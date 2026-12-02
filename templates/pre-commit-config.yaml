@@ -51,7 +51,7 @@ repos:
   # commit (including local-only repos with no .github/workflows/ yet); CI
   # enforces the full --prove --min-level 4 check.
   - repo: https://github.com/rctruta/ai-sec-gate
-    rev: 234ab780012f1a99db1206ed9e9d0687e2fbdb0e  # frozen: v0.5.0
+    rev: 20a890715f5c92244745f6bf23717e21f74c0e51  # frozen: v0.6.0
     hooks:
       - id: ai-sec-gate
         args: [--min-level=2]

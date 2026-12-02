@@ -103,5 +103,5 @@ def test_bootstrap_hardening_invariants() -> None:
     assert 'find .gates \\( -name \'*.py\' -o -name \'*.sh\' \\) -exec chmod +x {} +' in init_sh
 
     tmpl_pc = (REPO_ROOT / "templates" / "pre-commit-config.yaml").read_text(encoding="utf-8")
-    assert "234ab780012f1a99db1206ed9e9d0687e2fbdb0e" in tmpl_pc
+    assert "20a890715f5c92244745f6bf23717e21f74c0e51" in tmpl_pc
     assert "v0.2.3" not in tmpl_pc
