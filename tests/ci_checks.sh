@@ -58,7 +58,7 @@ grep -q '^  test:' "$ROOT/py/.github/workflows/ci.yml"
 grep -q 'pytest' "$ROOT/py/pyproject.toml"
 [ ! -e "$ROOT/py/requirements.txt" ]
 grep -q 'github.com/octocat/py/actions/workflows/ci.yml' "$ROOT/py/README.md"
-grep -q 'status/octocat/py/ci.yml?branch=main&label=ai-sec-gate%20L4' "$ROOT/py/README.md"
+grep -q 'raw.githubusercontent.com/octocat/py/badges/sec-posture.json' "$ROOT/py/README.md"
 
 echo "5b) gates: installed by default and skippable (proven end-to-end in 5e)"
 [ -f "$ROOT/plain/.gates/FACTS.yaml" ]
@@ -98,6 +98,7 @@ echo "5e) a seeded Python project passes its own CI jobs from a fresh clone"
 job_script() {
   awk -v job="  $1:" '
     /^  [a-z_-]+:/ { in_job = ($0 ~ "^" job) ; in_run = 0 }
+    in_job && in_run && /^      - / { in_run = 0 }
     in_job && /- run: \|/ { in_run = 1; next }
     in_job && in_run { sub(/^          /, ""); print }
   ' "$ROOT/py/.github/workflows/ci.yml"

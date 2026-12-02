@@ -1,8 +1,8 @@
 # ai-agent-utils
 
 [![CI](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml/badge.svg)](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml)
+[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/ai-agent-utils/badges/sec-posture.json)](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/tag/rctruta/ai-agent-utils?label=release&color=blue)](https://github.com/rctruta/ai-agent-utils/releases)
-[![ai-sec-gate L4](https://img.shields.io/github/actions/workflow/status/rctruta/ai-agent-utils/ci.yml?branch=main&label=ai-sec-gate%20L4)](https://github.com/rctruta/ai-sec-gate)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
 [![Docs: CC BY 4.0](https://img.shields.io/badge/Docs-CC_BY_4.0-8b5cf6.svg)](https://creativecommons.org/licenses/by/4.0/)
 

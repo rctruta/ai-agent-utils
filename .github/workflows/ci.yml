@@ -3,10 +3,18 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # Weekly Monday 12:00 UTC: re-audits dependencies & refreshes live posture badge
+    - cron: "0 12 * * 1"
+
+permissions:
+  contents: read
 
 jobs:
   test:   # this job name is the required status-check context
     runs-on: ubuntu-26.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
@@ -28,8 +36,24 @@ jobs:
           pre-commit run --all-files
           uv venv .venv
           uv pip install --python .venv/bin/python -e ".[dev]"
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4
+          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json
           rm -rf .venv
+      - name: Publish live security posture badge to badges branch
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        run: |
+          [ -f /tmp/sec-posture.json ] || exit 0
+          REMOTE_URL="$(git config --get remote.origin.url)"
+          AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
+          BADGE_TMP="$(mktemp -d)"
+          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
+          git -C "$BADGE_TMP" init -q -b badges
+          git -C "$BADGE_TMP" config user.name "github-actions[bot]"
+          git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
+          git -C "$BADGE_TMP" add sec-posture.json
+          git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
+          git -C "$BADGE_TMP" push -f "$REMOTE_URL" badges:refs/heads/badges
+          rm -rf "$BADGE_TMP"
       - name: Run generator checks
         run: |
           git config --global user.email "ci@localhost"
