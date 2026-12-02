@@ -78,12 +78,17 @@ def test_built_wheel_hygiene_and_smoke_install(tmp_path: pathlib.Path) -> None:
     assert cli_bin.is_file()
 
     out_dir = tmp_path / "projects"
+    smoke_env = dict(env)
+    smoke_env["GIT_AUTHOR_NAME"] = "ci"
+    smoke_env["GIT_COMMITTER_NAME"] = "ci"
+    smoke_env["GIT_AUTHOR_EMAIL"] = "ci" + chr(64) + "example.invalid"
+    smoke_env["GIT_COMMITTER_EMAIL"] = "ci" + chr(64) + "example.invalid"
     run = subprocess.run(
         [str(cli_bin), "--lite", "wheel-smoke", str(out_dir)],
         input="N\n",
         capture_output=True,
         text=True,
-        env=env,
+        env=smoke_env,
         timeout=30,
     )
     assert run.returncode == 0, run.stdout + run.stderr
