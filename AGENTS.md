@@ -75,8 +75,7 @@ If working in a fresh clone, activate git hooks:
 
 ```bash
 git config core.hooksPath .githooks
-uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
+uv sync
 ```
 
 ---

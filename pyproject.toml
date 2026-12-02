@@ -34,7 +34,7 @@ Issues = "https://github.com/rctruta/ai-agent-utils/issues"
 [project.scripts]
 init-agent-project = "ai_agent_utils.cli:main"
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "pytest>=8.0.0",
 ]
