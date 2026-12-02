@@ -94,3 +94,14 @@ def test_built_wheel_hygiene_and_smoke_install(tmp_path: pathlib.Path) -> None:
     assert run.returncode == 0, run.stdout + run.stderr
     assert (out_dir / "wheel-smoke" / ".githooks" / "pre-push").is_file()
     assert (out_dir / "wheel-smoke" / "README.md").is_file()
+
+
+def test_bootstrap_hardening_invariants() -> None:
+    init_sh = (REPO_ROOT / "init-agent-project.sh").read_text(encoding="utf-8")
+    assert 'norecursedirs = ["scratch", ".gates", "dist", "build", ".venv"]' in init_sh
+    assert 'required_status_checks[contexts][]=gates' in init_sh
+    assert 'find .gates \\( -name \'*.py\' -o -name \'*.sh\' \\) -exec chmod +x {} +' in init_sh
+
+    tmpl_pc = (REPO_ROOT / "templates" / "pre-commit-config.yaml").read_text(encoding="utf-8")
+    assert "234ab780012f1a99db1206ed9e9d0687e2fbdb0e" in tmpl_pc
+    assert "v0.2.3" not in tmpl_pc

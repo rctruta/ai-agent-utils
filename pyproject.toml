@@ -52,6 +52,7 @@ packages = ["src/ai_agent_utils"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = ["scratch", ".gates", "dist", "build", ".venv"]
 
 [tool.gates.no_hardcoding]
 min_length = 25
