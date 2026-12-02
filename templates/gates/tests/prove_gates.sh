@@ -160,7 +160,7 @@ import sys, zipfile, os
 d, HOMEISH = sys.argv[1], sys.argv[2]
 def build(name, extra):
     with zipfile.ZipFile(os.path.join(d, "dist", name), "w") as z:
-        z.writestr("sql_benchmarks/__init__.py", "x = 1\n")
+        z.writestr("pkg/__init__.py", "x = 1\n")
         z.writestr("pkg-0.1.dist-info/METADATA", "Name: pkg\n")
         for p, body in extra:
             z.writestr(p, body)

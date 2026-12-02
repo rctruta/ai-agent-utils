@@ -13,3 +13,7 @@ check_compiles.py
 no_local_paths.py
 no_private_marker.py
 check_voice.py
+
+# Retired at version 17 -- personal prose-register checker requiring an
+# untracked per-user term list; not part of the general-purpose seed:
+check_outbound.py

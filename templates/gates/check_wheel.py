@@ -29,12 +29,23 @@ import re
 import sys
 import zipfile
 
-PACKAGE = "sql_benchmarks"
 # Split so this file is not itself a finding. It is installed into every
 # seeded project, and gitleaks' home-path rule scans it -- a detector
 # that trips its sibling detector blocks the first commit of a fresh repo.
 HOME_PATH = re.compile(rb"/U" rb"sers/[A-Za-z0-9._-]+|/h" rb"ome/[A-Za-z0-9._-]+")
 TEXT_EXT = (".py", ".md", ".txt", ".yaml", ".yml", ".json", ".sh", ".cfg", ".toml")
+
+
+def detect_package(z, wheel_path):
+    """Derive the expected top-level package name from wheel METADATA or filename."""
+    for name in z.namelist():
+        if name.endswith(".dist-info/METADATA"):
+            for line in z.read(name).decode("utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("name:"):
+                    raw = line.split(":", 1)[1].strip()
+                    if raw:
+                        return re.sub(r"[-.]+", "_", raw).lower()
+    return re.sub(r"[-.]+", "_", os.path.basename(wheel_path).split("-")[0]).lower()
 
 
 def main():
@@ -47,13 +58,14 @@ def main():
         path = wheels[-1]
 
     z = zipfile.ZipFile(path)
+    package = detect_package(z, path)
     names = z.namelist()
     tops = {}
     for n in names:
         tops.setdefault(n.split("/")[0], 0)
         tops[n.split("/")[0]] += 1
 
-    allowed = {PACKAGE} | {t for t in tops if t.endswith(".dist-info")}
+    allowed = {package} | {t for t in tops if t.endswith(".dist-info")}
     stray = {t: c for t, c in tops.items() if t not in allowed}
 
     print(f"{os.path.basename(path)}: {len(names)} files")
@@ -64,7 +76,7 @@ def main():
     failures = []
     if stray:
         failures.append(
-            f"{sum(stray.values())} file(s) outside {PACKAGE}/: "
+            f"{sum(stray.values())} file(s) outside {package}/: "
             f"{', '.join(sorted(stray))}.\n"
             f"    include-package-data must stay false and package-data must "
             f"name every file that ships.")
@@ -88,7 +100,7 @@ def main():
               f"print(zipfile.ZipFile('{path}').namelist())\"\n", file=sys.stderr)
         return 1
 
-    print(f"\nclean: every path is under {PACKAGE}/ or .dist-info, "
+    print(f"\nclean: every path is under {package}/ or .dist-info, "
           f"no home-directory paths.")
     return 0
 

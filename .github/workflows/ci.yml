@@ -31,11 +31,12 @@ jobs:
       # therefore of this job.
       - name: Install pre-commit
         run: uv tool install pre-commit
-      - name: Run declared pre-commit checks and Level-4 security audit
+      - name: Run declared pre-commit checks, pytest, and Level-4 security audit
         run: |
           pre-commit run --all-files
           uv venv .venv
           uv pip install --python .venv/bin/python -e ".[dev]"
+          .venv/bin/pytest tests/ -q
           uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json
           rm -rf .venv
       - name: Publish live security posture badge to badges branch

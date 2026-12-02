@@ -27,7 +27,7 @@ trap 'rm -rf "$ROOT"' EXIT
 run() { printf "$1" | bash "$SCRIPT" "$2" "$ROOT" "${@:3}" >/dev/null 2>&1; }
 
 echo "3) default path: pre-push + claim gate — no lock, no CI workflow"
-run 'N\nN\nN\n' plain
+run 'N\nN\n' plain
 [ -f "$ROOT/plain/.githooks/pre-push" ]
 grep -q 'package.json' "$ROOT/plain/.githooks/pre-push"
 grep -q 'badge.svg' "$ROOT/plain/README.md"
@@ -43,15 +43,15 @@ grep -q 'check_script_standards.py' "$ROOT/plain/.githooks/pre-commit"
 ! grep -q 'same-tree commit lock' "$ROOT/plain/AGENTS.md"
 ! grep -q 'agent-lock' "$ROOT/plain/README.md"
 
-echo "4) lock opt-in path: helper + pre-commit + documented"
-run 'N\ny\nN\n' locked --no-gates
+echo "4) lock opt-in path (--lock): helper + pre-commit + documented"
+run 'N\nN\n' locked --no-gates --lock
 [ -x "$ROOT/locked/agent-lock" ]
 [ -f "$ROOT/locked/.githooks/pre-commit" ]
 grep -q 'same-tree commit lock' "$ROOT/locked/AGENTS.md"
 grep -q 'Optional same-tree lock' "$ROOT/locked/README.md"
 
 echo "5) python path: CI workflow provisioned, committed, job named 'test'"
-run 'y\nN\nN\n' py --owner octocat
+run 'y\nN\n' py --owner octocat
 [ -f "$ROOT/py/.github/workflows/ci.yml" ]
 grep -q '^  test:' "$ROOT/py/.github/workflows/ci.yml"
 (cd "$ROOT/py" && git ls-files | grep -q 'workflows/ci.yml')
@@ -68,7 +68,7 @@ echo "5b) gates: installed by default and skippable (proven end-to-end in 5e)"
 [ -f "$ROOT/plain/.cursor/rules/gates.mdc" ]
 grep -q 'Claim integrity (enforced)' "$ROOT/plain/AGENTS.md"
 # --no-gates restores the minimal path
-run 'N\nN\nN\n' nogates --no-gates
+run 'N\nN\n' nogates --no-gates
 [ ! -e "$ROOT/nogates/.gates" ]
 [ ! -e "$ROOT/nogates/.claude" ]
 ! grep -q 'Claim integrity' "$ROOT/nogates/AGENTS.md"
@@ -84,7 +84,7 @@ printf '#!/bin/sh\necho OPENED >> "$FAKE_LOG"\n' > "$FAKEBIN/code"
 chmod +x "$FAKEBIN/code"
 FAKE_LOG="$FAKEBIN/opened.log"
 export FAKE_LOG
-PATH="$FAKEBIN:$PATH" run 'N\nN\nN\n' noeditor --no-gates
+PATH="$FAKEBIN:$PATH" run 'N\nN\n' noeditor --no-gates
 [ ! -f "$FAKE_LOG" ]
 rm -rf "$FAKEBIN"
 
@@ -122,13 +122,13 @@ done
 
 echo "5f) invoked through a symlink, the gates are still found"
 ln -s "$SCRIPT" "$ROOT/init-link"
-printf 'N\nN\nN\n' | bash "$ROOT/init-link" vialink "$ROOT" >/dev/null 2>&1
+printf 'N\nN\n' | bash "$ROOT/init-link" vialink "$ROOT" >/dev/null 2>&1
 [ -f "$ROOT/vialink/.gates/VERSION" ]
 
 echo "5g) gates wanted but templates missing: refused before anything is created"
 mkdir "$ROOT/bare"
 cp "$SCRIPT" "$ROOT/bare/init-agent-project.sh"
-if printf 'N\nN\nN\n' | bash "$ROOT/bare/init-agent-project.sh" orphan "$ROOT" >/dev/null 2>&1; then
+if printf 'N\nN\n' | bash "$ROOT/bare/init-agent-project.sh" orphan "$ROOT" >/dev/null 2>&1; then
   echo "  FAIL: seeded a project without the gates it was asked for" >&2; exit 1
 fi
 [ ! -e "$ROOT/orphan" ]
@@ -168,7 +168,7 @@ bash "$SCRIPT" --lite --python litepy "$ROOT" >/dev/null 2>&1
 [ -x "$ROOT/litepy/.venv/bin/python" ]
 
 echo "8c) --portfolio / --description / --section: README first prose paragraph & topic validation"
-OUT_PORTFOLIO="$(printf 'N\nN\n' | bash "$SCRIPT" --no-gates --python --portfolio --description "Deterministic evaluator for agent memory graphs." --section ai-evaluation portproj "$ROOT" 2>&1)"
+OUT_PORTFOLIO="$(printf 'N\n' | bash "$SCRIPT" --no-gates --python --portfolio --description "Deterministic evaluator for agent memory graphs." --section ai-evaluation portproj "$ROOT" 2>&1)"
 # First non-heading, non-badge prose line in README.md must be the project description (before HTML comments)
 FIRST_PROSE="$(awk '/^#/ || /^\[\!/ || /^$/ { next } { print; exit }' "$ROOT/portproj/README.md")"
 [ "$FIRST_PROSE" = "Deterministic evaluator for agent memory graphs." ]

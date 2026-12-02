@@ -87,12 +87,10 @@ Not every file in `gates/` is a gate:
 
 A hook in `.githooks/` is a convention. `git push --no-verify` skips it, and
 so does anything that does not know it exists. A **required status check** is
-enforced by GitHub and cannot be skipped.
+enforced by GitHub and cannot be skipped. `init-agent-project --python`
+provisions `.github/workflows/ci.yml`; once green on `main`, lock the branch:
 
-    cp ci/test.yaml <repo>/.github/workflows/test.yaml
-    cd <repo> && git add -A && git commit && git push
-    gh workflow run .github/workflows/test.yaml      # prove it green first
-    set_branch_protection.sh                         # then require it
+    set_branch_protection.sh                         # require the green check
 
 **That order is not optional.** Requiring a context no workflow emits blocks
 every merge forever, waiting for a check that never arrives. A first CI run
