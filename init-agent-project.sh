@@ -234,6 +234,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = ["scratch", ".gates", "dist", "build", ".venv"]
 EOF
     echo "Syncing uv environment..."
     (unset VIRTUAL_ENV && uv sync)
@@ -559,6 +560,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = ["scratch", ".gates", "dist", "build", ".venv"]
 EOF
 
   # CI workflow (Python only): the check that lets branch protection BLOCK
@@ -791,7 +793,7 @@ if [ "$WANT_GATES" = "1" ]; then
   cp -R "$SCRIPT_DIR/templates/gates/." .gates/
   # Everything executable, found rather than listed. A hardcoded list is a
   # second copy of the registry that goes stale when a gate is added.
-  find .gates -name '*.py' -o -name '*.sh' | xargs chmod +x
+  find .gates \( -name '*.py' -o -name '*.sh' \) -exec chmod +x {} +
   printf '.gates/checkpoints/\n.gates/ledger.jsonl\n' >> .gitignore
   sh "$SCRIPT_DIR/templates/install_gates.sh"
   chmod +x .githooks/pre-commit .githooks/pre-push
@@ -859,7 +861,7 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
     echo "    HTTPS when asked (this needs NO SSH key; gh manages an HTTPS token;"
     echo "    the workflow scope lets it push the CI file). Then run:"
     echo "      gh repo create $PROJECT_NAME --source=. --remote=origin --push"
-  elif [[ "$IS_PYTHON" =~ ^[Yy]$ ]] && ! gh auth status 2>&1 | grep -q "'workflow'"; then
+  elif [[ "$IS_PYTHON" =~ ^[Yy]$ ]] && gh auth status 2>&1 | grep -q "Token scopes:" && ! gh auth status 2>&1 | grep -q "'workflow'"; then
     # Python projects include .github/workflows/ci.yml. GitHub REFUSES a push
     # that creates/updates workflow files from an OAuth token without the
     # `workflow` scope — the repo gets created but the push dies half-done.
@@ -899,7 +901,11 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
       # Printed-command variant of the required-checks args (used in both
       # fallback echoes below; must stay in sync with CHECK_ARGS).
       if [[ "$IS_PYTHON" =~ ^[Yy]$ ]]; then
-        CHECKS_TXT='-F "required_status_checks[strict]=false" -F "required_status_checks[contexts][]=test"'
+        if [ "$WANT_GATES" = "1" ]; then
+          CHECKS_TXT='-F "required_status_checks[strict]=false" -F "required_status_checks[contexts][]=test" -F "required_status_checks[contexts][]=gates"'
+        else
+          CHECKS_TXT='-F "required_status_checks[strict]=false" -F "required_status_checks[contexts][]=test"'
+        fi
       else
         CHECKS_TXT='-F required_status_checks=null'
       fi
@@ -911,12 +917,16 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
         # required_status_checks[contexts][] also verified live → 200).
         # Also: branch protection on PRIVATE repos requires GitHub Pro; on a
         # free plan this call returns 403 for private repos.
-        # Python projects get CI (.github/workflows/ci.yml, job `test`), so
-        # protection can REQUIRE that check — the gate blocks, not records.
+        # Python projects get CI (.github/workflows/ci.yml, jobs `test` and `gates`),
+        # so protection requires those checks — the gates block, not merely record.
         # Non-Python projects have no CI, so requiring a check would block
         # every merge forever; they get the PR-paper-trail config instead.
         if [[ "$IS_PYTHON" =~ ^[Yy]$ ]]; then
-          CHECK_ARGS=(-F "required_status_checks[strict]=false" -F "required_status_checks[contexts][]=test")
+          if [ "$WANT_GATES" = "1" ]; then
+            CHECK_ARGS=(-F "required_status_checks[strict]=false" -F "required_status_checks[contexts][]=test" -F "required_status_checks[contexts][]=gates")
+          else
+            CHECK_ARGS=(-F "required_status_checks[strict]=false" -F "required_status_checks[contexts][]=test")
+          fi
         else
           CHECK_ARGS=(-F required_status_checks=null)
         fi
@@ -926,7 +936,11 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
              -F restrictions=null >/dev/null 2>&1; then
           echo "  ✅ Branch protection on: PRs required, administrators included. main is locked."
           if [[ "$IS_PYTHON" =~ ^[Yy]$ ]]; then
-            echo "     PRs must pass the 'test' CI check (pytest) before merging — the gate BLOCKS."
+            if [ "$WANT_GATES" = "1" ]; then
+              echo "     PRs must pass the 'test' (pytest) and 'gates' (ai-sec-gate) CI checks before merging."
+            else
+              echo "     PRs must pass the 'test' CI check (pytest) before merging — the gate BLOCKS."
+            fi
           else
             echo "     (Direct pushes to main are now rejected — you work on branches and open PRs, even you."
             echo "      With 0 required reviews and no CI it forces the PR paper trail; it does not by itself"
