@@ -286,20 +286,28 @@ stops you.**
 - **One-use branches (Squash-and-Merge).** Treat branches as one-use: after a PR
   merges, always start the next change with `git fetch origin && git checkout -b <new-branch> origin/main`.
 
-## Security invariants (enforced by ruff S + gitleaks + CI)
-- **Passwords:** Use salted slow KDFs (`scrypt`, `bcrypt`, or `argon2`); never
+## Security invariants (enforced by ai-sec-gate + ruff S + gitleaks + CI)
+- **Passwords & crypto:** Use salted slow KDFs (`scrypt`, `bcrypt`, or `argon2`); never
   `md5`, `sha1`, or plain `sha256`. Test that the same password produces two
   distinct hashes.
-- **Tokens & comparisons:** Use `secrets` (never `random`) and `hmac.compare_digest`.
-- **Execution & parsing:** No `eval`/`exec`, no `subprocess(..., shell=True)`,
-  no unsafe `yaml.load`/`pickle`, no `verify=False` TLS bypass, no SQL string formatting.
-- **Dependencies:** CI audits packages (`pip-audit` / `npm audit`); fix vulnerable
-  dependencies rather than suppressing alerts.
+- **Tokens & comparisons:** Use `secrets` (never `random`/`Math.random`) and constant-time
+  verification (`hmac.compare_digest` / `crypto.timingSafeEqual` / `subtle.ConstantTimeCompare`).
+- **OWASP injection, TLS, SSRF & traversal:** No `eval`/`exec`, no `subprocess(..., shell=True)`,
+  no SQL string formatting, no unsafe `yaml.load`/`pickle`, no `verify=False`/`InsecureSkipVerify`,
+  no unguarded `os.path.join`/`Path / untrusted`, no unvalidated dynamic SSRF URLs, no ReDoS regexes.
+- **AI-agent surface & supply chain:** No invisible Unicode / Trojan Source characters in code or
+  agent docs (`AGENTS.md`, `SKILL.md`); pin MCP server packages & GitHub Actions to immutable 40-char SHAs.
+- **Dependencies & releases:** CI audits packages (`pip-audit` / `npm audit` / `cargo audit` / `govulncheck`)
+  and publishes version-driven releases atomically without force-pushing the `badges` branch.
 
 ## The rules a hook can't enforce (on your honor — and watched)
+- **Verify before claiming done.** Run tests, linters, and gates in the current turn before reporting
+  passing results; never infer success from an earlier run.
 - **No bypass.** Never `git push --no-verify`, `git commit --no-verify`, or
   `gh pr merge --admin` to route around a gate.
 - **No agent attribution.** The human owns the commit history.
+- **Docs boundary discipline.** Update `README.md` only when crossing an external boundary
+  (CLI/entrypoints, dependencies/toolchain, environment/config, or repository layout).
 EOF
 
 # 4. Setup Environment Variables
@@ -627,7 +635,8 @@ jobs:
           export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
           export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
           sh .gates/tests/prove_gates.sh
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json
+          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json --report /tmp/ai-sec-gate-report.md
+          [ -f /tmp/ai-sec-gate-report.md ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat /tmp/ai-sec-gate-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Publish live security posture badge to badges branch
         if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         run: |
@@ -635,14 +644,19 @@ jobs:
           REMOTE_URL="$(git config --get remote.origin.url)"
           AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
           BADGE_TMP="$(mktemp -d)"
-          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
           git -C "$BADGE_TMP" init -q -b badges
           git -C "$BADGE_TMP" config user.name "github-actions[bot]"
           git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
+          if git -C "$BADGE_TMP" fetch -q --depth 1 "$REMOTE_URL" badges 2>/dev/null; then
+            git -C "$BADGE_TMP" checkout -q -B badges FETCH_HEAD
+          fi
+          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
           git -C "$BADGE_TMP" add sec-posture.json
-          git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
-          git -C "$BADGE_TMP" push -f "$REMOTE_URL" badges:refs/heads/badges
+          if ! git -C "$BADGE_TMP" diff --cached --quiet; then
+            git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
+            git -C "$BADGE_TMP" push "$REMOTE_URL" badges:refs/heads/badges
+          fi
           rm -rf "$BADGE_TMP"
 EOF
 
