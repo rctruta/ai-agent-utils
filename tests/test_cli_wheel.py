@@ -102,6 +102,8 @@ def test_bootstrap_hardening_invariants() -> None:
     assert 'required_status_checks[contexts][]=gates' in init_sh
     assert 'find .gates \\( -name \'*.py\' -o -name \'*.sh\' \\) -exec chmod +x {} +' in init_sh
 
+    assert "git -C \"$BADGE_TMP\" push -f" not in init_sh
+
     tmpl_pc = (REPO_ROOT / "templates" / "pre-commit-config.yaml").read_text(encoding="utf-8")
-    assert "20a890715f5c92244745f6bf23717e21f74c0e51" in tmpl_pc
+    assert "6c60c2005814369b1e90bd511b94e931529ea16f" in tmpl_pc
     assert "v0.2.3" not in tmpl_pc

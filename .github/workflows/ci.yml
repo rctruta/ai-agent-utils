@@ -44,14 +44,19 @@ jobs:
           REMOTE_URL="$(git config --get remote.origin.url)"
           AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
           BADGE_TMP="$(mktemp -d)"
-          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
           git -C "$BADGE_TMP" init -q -b badges
           git -C "$BADGE_TMP" config user.name "github-actions[bot]"
           git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
+          if git -C "$BADGE_TMP" fetch -q --depth 1 "$REMOTE_URL" badges 2>/dev/null; then
+            git -C "$BADGE_TMP" checkout -q -B badges FETCH_HEAD
+          fi
+          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
           git -C "$BADGE_TMP" add sec-posture.json
-          git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
-          git -C "$BADGE_TMP" push -f "$REMOTE_URL" badges:refs/heads/badges
+          if ! git -C "$BADGE_TMP" diff --cached --quiet; then
+            git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
+            git -C "$BADGE_TMP" push "$REMOTE_URL" badges:refs/heads/badges
+          fi
           rm -rf "$BADGE_TMP"
       - name: Run generator checks
         run: |
