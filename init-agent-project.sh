@@ -636,7 +636,9 @@ jobs:
           export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
           sh .gates/tests/prove_gates.sh
           uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json --report /tmp/ai-sec-gate-report.md
-          [ -f /tmp/ai-sec-gate-report.md ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat /tmp/ai-sec-gate-report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f /tmp/ai-sec-gate-report.md ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat /tmp/ai-sec-gate-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Publish live security posture badge to badges branch
         if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         run: |

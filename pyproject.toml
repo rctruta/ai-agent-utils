@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-agent-utils"
-version = "0.4.1"
+version = "0.5.0"
 description = "Workspace bootstrapper for human-agent repositories with git-hook guardrails and Level-4 ai-sec-gate verification out of the box."
 readme = "README.md"
 license = { file = "LICENSE" }
