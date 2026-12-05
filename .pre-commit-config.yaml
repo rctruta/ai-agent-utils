@@ -48,6 +48,6 @@ repos:
 
   # Semantic crypto/auth AST checks and repository security posture.
   - repo: https://github.com/rctruta/ai-sec-gate
-    rev: 6c60c2005814369b1e90bd511b94e931529ea16f  # frozen: v1.0.0
+    rev: 65ef2b48785200fd9132b588779f72e47c983509  # frozen: v1.2.0
     hooks:
       - id: ai-sec-gate

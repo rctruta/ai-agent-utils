@@ -96,7 +96,7 @@ def test_built_wheel_hygiene_and_smoke_install(tmp_path: pathlib.Path) -> None:
     assert (out_dir / "wheel-smoke" / "README.md").is_file()
 
 
-def test_bootstrap_hardening_invariants() -> None:
+def test_bootstrap_hardening_invariants(tmp_path: pathlib.Path) -> None:
     init_sh = (REPO_ROOT / "init-agent-project.sh").read_text(encoding="utf-8")
     assert 'norecursedirs = ["scratch", ".gates", "dist", "build", ".venv"]' in init_sh
     assert 'required_status_checks[contexts][]=gates' in init_sh
@@ -104,6 +104,20 @@ def test_bootstrap_hardening_invariants() -> None:
 
     assert "git -C \"$BADGE_TMP\" push -f" not in init_sh
 
-    tmpl_pc = (REPO_ROOT / "templates" / "pre-commit-config.yaml").read_text(encoding="utf-8")
-    assert "6c60c2005814369b1e90bd511b94e931529ea16f" in tmpl_pc
-    assert "v0.2.3" not in tmpl_pc
+    # Both repo and template pre-commit configs pin ai-sec-gate v1.2.0 immutable SHA
+    v120_sha = "65ef2b48785200fd9132b588779f72e47c983509"
+    for pc_path in (REPO_ROOT / ".pre-commit-config.yaml", REPO_ROOT / "templates" / "pre-commit-config.yaml"):
+        pc_text = pc_path.read_text(encoding="utf-8")
+        assert v120_sha in pc_text
+        assert "v0.2.3" not in pc_text
+
+    # Public SECURITY.md and SHA-pinned CodeQL workflow present
+    assert (REPO_ROOT / "SECURITY.md").is_file()
+    codeql_text = (REPO_ROOT / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
+    assert "github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934" in codeql_text
+
+    # Path traversal in PROJECT_NAME and invalid --owner MUST be rejected before creating any directory
+    assert main(["--lite", "../escape", str(tmp_path)]) == 2
+    assert not (tmp_path.parent / "escape").exists()
+    assert main(["--lite", "--owner", "bad/owner", "okname", str(tmp_path)]) == 2
+    assert not (tmp_path / "okname").exists()
