@@ -25,10 +25,23 @@ _GITHUB_REMOTE_RE = re.compile(
     r"^(?:https://github\.com/|git@github\.com:)([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]+?)(?:\.git)?$"
 )
 _FACT_ITEM_RE = re.compile(r"^\s*-\s+(?:id|key|name|claim)\s*:", re.MULTILINE)
-_GATES_SECTION_RE = re.compile(
-    r"\n*\[tool\.gates(?:\.[A-Za-z0-9_-]+)?\][^\[]*",
-    re.MULTILINE,
-)
+_TOML_TABLE_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+
+
+def _strip_tool_gates_toml(text: str) -> str:
+    """Remove `[tool.gates]` / `[tool.gates.*]` sections safely without breaking TOML arrays."""
+    out: list[str] = []
+    skipping = False
+    for line in text.splitlines(keepends=True):
+        m = _TOML_TABLE_RE.match(line)
+        if m:
+            header = m.group(1).strip()
+            skipping = header == "tool.gates" or header.startswith("tool.gates.")
+            if skipping:
+                continue
+        if not skipping:
+            out.append(line)
+    return "".join(out).rstrip() + "\n"
 
 CLEAN_PRE_COMMIT_HOOK = """#!/bin/bash
 set -e
@@ -314,6 +327,9 @@ def migrate_repository(
     # 1. Legacy .gates/ cleanup (preserving non-empty FACTS.yaml)
     gates_dir = repo_root / ".gates"
     if gates_dir.is_dir():
+        tracked_gates = set(
+            _git_read(repo_root, "ls-files", ".gates").stdout.splitlines()
+        )
         if plan.facts_count > 0:
             plan.warnings.append(
                 f"Preserving .gates/FACTS.yaml ({plan.facts_count} registered facts); "
@@ -323,8 +339,10 @@ def migrate_repository(
                 if child.name == "FACTS.yaml":
                     continue
                 rel = f".gates/{child.name}"
+                is_tracked = any(p == rel or p.startswith(f"{rel}/") for p in tracked_gates)
                 plan.actions.append(f"remove {rel}")
-                plan.staged_paths.append(rel)
+                if is_tracked:
+                    plan.staged_paths.append(rel)
                 if not dry_run:
                     if child.is_dir() and not child.is_symlink():
                         shutil.rmtree(child)
@@ -332,7 +350,8 @@ def migrate_repository(
                         child.unlink()
         else:
             plan.actions.append("remove .gates/ (0 registered facts)")
-            plan.staged_paths.append(".gates")
+            if tracked_gates:
+                plan.staged_paths.append(".gates")
             if not dry_run:
                 shutil.rmtree(gates_dir)
 
@@ -355,7 +374,7 @@ def migrate_repository(
     pyproject_path = repo_root / "pyproject.toml"
     pyproject_text = _safe_read_text(pyproject_path)
     if pyproject_text is not None and "[tool.gates" in pyproject_text:
-        cleaned = _GATES_SECTION_RE.sub("\n", pyproject_text).rstrip() + "\n"
+        cleaned = _strip_tool_gates_toml(pyproject_text)
         if cleaned != pyproject_text:
             plan.actions.append("strip [tool.gates.*] from pyproject.toml")
             plan.staged_paths.append("pyproject.toml")
