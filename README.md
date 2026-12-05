@@ -1,42 +1,38 @@
 # ai-agent-utils
 
 [![CI](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml/badge.svg)](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml)
-[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/ai-agent-utils/badges/sec-posture.json)](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/ai-agent-utils?color=blue&cacheSeconds=300)](https://pypi.org/project/ai-agent-utils/)
-[![Release](https://img.shields.io/github/v/tag/rctruta/ai-agent-utils?label=release&color=blue)](https://github.com/rctruta/ai-agent-utils/releases)
+[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/ai-agent-utils/badges/sec-posture.json&cacheSeconds=300)](https://github.com/rctruta/ai-agent-utils/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/ai-agent-utils/badges/pypi.json&cacheSeconds=300)](https://pypi.org/project/ai-agent-utils/)
+[![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/ai-agent-utils/badges/release.json&cacheSeconds=300)](https://github.com/rctruta/ai-agent-utils/releases/latest)
+[![Pinned SHA](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/ai-agent-utils/badges/sha.json&cacheSeconds=300)](https://raw.githubusercontent.com/rctruta/ai-agent-utils/badges/latest.json)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
 [![Docs: CC BY 4.0](https://img.shields.io/badge/Docs-CC_BY_4.0-8b5cf6.svg)](https://creativecommons.org/licenses/by/4.0/)
 
-Workspace bootstrapper for repositories shared by humans and AI coding agents — shipping git-hook guardrails, claim-integrity gates, and **Level-4 [`ai-sec-gate`](https://github.com/rctruta/ai-sec-gate) security verification out of the box**.
+Zero-bloat **paved-road bootstrapper and repository migrator** for projects shared by humans and AI coding agents—composing SHA-pinned `ruff` (`E9/F/B/S`), `gitleaks`, **Level-4 [`ai-sec-gate`](https://github.com/rctruta/ai-sec-gate)**, CodeQL, Dependabot, least-privilege CI, `CODEOWNERS`, and evergreen dynamic badges out of the box.
 
-Rules written in prose do not hold under long sessions or context compaction. Every boundary `init-agent-project` provisions is enforced mechanically by git hooks, `pre-commit` (`ruff` `E9/F/B/S`, `gitleaks`, `ai-sec-gate`), stdlib Python gates, and 40-char SHA-pinned GitHub Actions CI with a live `Security Posture | Level 4 · verified` badge.
+## Why Use a Bootstrapper When Coding Agents Exist?
 
-![ai-agent-utils architecture: Workspace with external scratch symlink flowing through Layer 1 Local Git Hooks and Layer 2 Remote CI & Branch Protection to main](assets/gates-architecture.svg)
+**Never ask an LLM to design its own jail.** Asking a coding agent to scaffold security guardrails drifts on every prompt—mutable `@v4` tags, missing secret scanners, overprivileged `contents: write` PR jobs, and ad-hoc helper scripts. `init-agent-project` gives both humans and coding agents a **2-second deterministic, audited Level-4 baseline** with zero custom `.gates/` baggage:
+
+1. **SOTA Hygiene (Paved Road):** SHA-pinned `.pre-commit-config.yaml`, `SECURITY.md`, `.github/CODEOWNERS`, `dependabot.yml`, hardened `AGENTS.md`, and evergreen dynamic release badges (`badges/latest.json` + `/releases/latest`—zero hardcoded version pins in `README.md`).
+2. **Composable Verification (No Wheel Reinvention):** Wires best-in-class tools together (`ruff --select S`, `gitleaks`, `ai-sec-gate --prove`, `ai-sec-gate check-wheel`, and `CodeQL`) instead of maintaining custom parsers.
+3. **Containment & Anti-Bypass:** Least-privilege PR workflows (`contents: read`, `persist-credentials: false`), isolated `main`-only badge publishing, weekly CVE drift checks, and hardened GitHub branch protection + Actions defaults (`templates/set_branch_protection.sh`).
 
 ## Install
 
-Install globally via [`uv`](https://docs.astral.sh/uv/) (zero runtime Python dependencies):
+Zero runtime Python dependencies (Python >= 3.11 + `bash` + `git`):
 
 ```bash
 # Run directly without installing:
-uvx --from ai-agent-utils init-agent-project my-service
+uvx --from ai-agent-utils init-agent-project --python my-service
 
 # Or install globally onto PATH:
 uv tool install ai-agent-utils
 ```
 
-Or install from source if you want to customize templates locally:
-
-```bash
-git clone https://github.com/rctruta/ai-agent-utils.git
-cd ai-agent-utils
-mkdir -p ~/.local/bin
-ln -s "$PWD/init-agent-project.sh" ~/.local/bin/init-agent-project
-```
-
-Requires `bash`, `git`, `python3` (>= 3.11 for stdlib `tomllib` in gates), and `uv` for Python workspaces. `pre-commit` runs the declared commit hooks; `gh` is optional for creating the GitHub remote, applying branch protection, and setting repository topics.
-
 ## Usage
+
+### 1. Bootstrap a New Repository
 
 ```bash
 init-agent-project [OPTIONS] <project_name> [root_directory]
@@ -44,69 +40,59 @@ init-agent-project [OPTIONS] <project_name> [root_directory]
 
 | Option | Effect |
 | --- | --- |
-| `--gates` | Full workspace with `.gates/`, `.pre-commit-config.yaml` (`ruff`, `gitleaks`, `ai-sec-gate`), `AGENTS.md`, `scratch/` symlink, hooks, and Level-4 CI (default). |
-| `--no-gates` | Skips `.gates/` and `pre-commit`; keeps `.githooks/pre-push`, `AGENTS.md`, `scratch/`, and optional Python/CI setup. |
-| `--lite` | Minimal workspace for quick prototypes or upstream issue reproductions: `git init`, `.gitignore`, minimal `README.md`, lightweight `.githooks/pre-push` (dirty tree, tracked `.env`, and `gitleaks` if installed), and optional Python `uv` venv. |
-| `--python` | Provisions a Python `pyproject.toml`, `uv` environment, `pytest`, and Level-4 GitHub Actions CI without prompting. |
-| `--lock` | Adds the optional same-tree `agent-lock` helper for two agents sharing one working directory (off by default). |
-| `--owner <user>` | Sets the GitHub owner/org for generated README badges (auto-detected from `GITHUB_OWNER`, `git config github.user`, or `gh api user`). |
-| `--portfolio` | Configures GitHub portfolio metadata (`--description` + `portfolio` topic + optional section topic; defaults remote visibility prompt to `public`). |
-| `--description <text>` | Sets the one-line summary in `README.md`'s opening prose paragraph, `pyproject.toml`, and GitHub's About description. |
-| `--section <topic>` | Adds an optional GitHub topic slug (e.g., `ai-security`, `ai-evaluation`, `benchmarking`, `data-engineering`); implies `--portfolio`. |
+| `--gates` | Full Level-4 workspace: SHA-pinned `.pre-commit-config.yaml` (`ruff S`, `gitleaks`, `ai-sec-gate`), `AGENTS.md`, `SECURITY.md`, `CODEOWNERS`, hooks, CodeQL, Dependabot, and least-privilege CI (default). |
+| `--no-gates` | Skips `pre-commit`, `SECURITY.md`, `CODEOWNERS`, CodeQL, and Dependabot; keeps `.githooks/pre-push`, `AGENTS.md`, and optional Python setup. |
+| `--lite` | Minimal workspace for quick prototypes or issue repros: `git init`, `.gitignore`, minimal `README.md`, lightweight `.githooks/pre-push`, and optional Python `uv` venv. |
+| `--python` | Provisions `pyproject.toml`, `uv` environment, `pytest`, least-privilege `ci.yml`, `codeql.yml`, and `dependabot.yml` without prompting. |
+| `--lock` | Adds optional same-tree `agent-lock` helper for two agents sharing one working directory (off by default). |
+| `--owner <user>` | Sets GitHub owner/org for README badges and `.github/CODEOWNERS` (auto-detected via `GITHUB_OWNER`, `git config github.user`, or `gh`). |
+| `--portfolio` | Configures GitHub portfolio metadata (`--description`, `portfolio` topic, optional `--section` topic). |
 | `-V`, `--version` | Prints the installed version and exits. |
 | `-h`, `--help` | Prints usage and exits. |
 
-Examples:
+### 2. Migrate Existing Bootstrapped Repos (`init-agent-project migrate`)
+
+Audit an older repository, remove legacy `.gates/` boilerplate (preserving non-empty `.gates/FACTS.yaml` automatically), upgrade hooks/CI/CodeQL/Dependabot/`CODEOWNERS`/`SECURITY.md`, and optionally open a cleanup PR:
 
 ```bash
-# Full agent-safe Python workspace with Level-4 security out of the box
-init-agent-project --python my-service
+# Preview changes safely without touching disk (public GitHub repos only by default)
+init-agent-project migrate --dry-run /path/to/repo
 
-# Portfolio-ready Python project with description and topic
-init-agent-project --python --portfolio \
-  --description "Deterministic evaluator for agent memory graphs." \
-  --section ai-evaluation my-eval-tool
-
-# Non-interactive throwaway or upstream issue repro
-init-agent-project --lite --python issue-repro /tmp
+# Apply on a feature branch (`chore/trim-gates-and-sota-v1`) and open a PR
+init-agent-project migrate --open-pr /path/to/repo
 ```
 
-## What a seeded repository gets
-
-| Path | What it does |
-| --- | --- |
-| `.githooks/pre-commit` | Runs `pre-commit` (`ruff` `E9/F/B/S`, `gitleaks`, [`ai-sec-gate`](https://github.com/rctruta/ai-sec-gate) semantic crypto/auth checks, AST/YAML/TOML checks, private-key detection) and the `.gates/` checks on every commit. |
-| `.githooks/pre-push` | Refuses a dirty working tree (including untracked files) and runs `pytest` / `npm test` when present. |
-| `.gates/` | Stdlib-only Python gates for claim integrity (`verify.py`, `scan.py`), hardcoded duplicates (`no_hardcoding.py`), dead modules (`no_orphans.py`), external `scratch/` (`scratch_external.py`), script standards (`check_script_standards.py`), wheel hygiene (`check_wheel.py`), and publishing contracts (`check_publish_contract.py`). See [GATES.md](GATES.md) for the full registry. |
-| `.pre-commit-config.yaml`, `.gitleaks.toml`, `ruff.toml` | Frozen 40-char SHA-pinned hooks (`pre-commit autoupdate --freeze` runs on bootstrap for `ai-sec-gate`), Bandit (`S`) linting, and home-directory path detection. |
-| `scratch` | Symlink to a directory outside the repository (`$AGENT_NOTES_ROOT/<project>`, default `~/scratch/<project>`). Git refuses to stage files through a symlink. |
-| `.github/workflows/ci.yml` | Runs `uv sync`, `pytest`, `.gates/` + `prove_gates.sh`, and `uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4` on PRs, pushes to `main`, and a weekly CVE schedule — publishing a live `Security Posture | Level 4 · verified` badge to the `badges` branch. |
-| `AGENTS.md`, `.claude/`, `.cursor/` | Concise contract and editor adapters documenting the enforced rules. |
-
-Gate engines in `.gates/` are generic mechanism. Project-specific paths, thresholds, and exclusions are declared in `pyproject.toml` under `[tool.gates.*]` (or `.gates.toml`) and read with stdlib `tomllib`.
-
-## Limits
-
-- **Hooks do not clone.** Anyone cloning a seeded repository must run `git config core.hooksPath .githooks` once per clone.
-- **Local hooks are bypassable.** `--no-verify` skips local hooks; GitHub branch protection requiring the `test` CI status check is layer 2.
-- **Private repositories on free GitHub plans** do not support branch protection via the API; the initializer prints the exact command to run once eligible.
-
-## Verification & Runtime Overhead
-
-Seeded repositories carry only lightweight, cached hooks; the ~20-second multi-repo generator suite (`tests/ci_checks.sh`) exists **only inside `ai-agent-utils` itself** to test the bootstrapper.
-
-| Scope | Trigger | What runs | Warm runtime |
-| --- | --- | --- | --- |
-| **Seeded repo** | `init-agent-project` | Workspace files, `uv sync`, initial commit (`--lite` is < 1 s) | ~2 s |
-| **Seeded repo** | `git commit` | Cached `pre-commit` (`ruff`, `gitleaks`, `ai-sec-gate`) + stdlib `.gates/` | ~1 s |
-| **Seeded repo** | `git push` | Clean-tree check + the project's own `pytest` / `npm test` | < 1 s + test suite |
-| **`ai-agent-utils` only** | `git push` / CI | `tests/ci_checks.sh` + `pytest` (wheel build + smoke install + 46 gate probes) | ~25 s |
+### 3. Harden GitHub Repository & Branch Protection Settings
 
 ```bash
-pytest tests/ -q
+# Dry-run server-side branch protection + least-privilege GitHub Actions defaults
+sh templates/set_branch_protection.sh --dry
+```
+
+Enforces strict required status checks (`test`, `gates`), `enforce_admins: true`, `dismiss_stale_reviews: true`, `require_code_owner_reviews: true`, `allow_force_pushes: false`, `allow_deletions: false`, `required_conversation_resolution: true`, `default_workflow_permissions: read`, `can_approve_pull_request_reviews: false`, and vulnerability alerts. *(Honest boundary: a GitHub repository admin always retains root control over repo settings; keep coding agents on non-admin scoped tokens.)*
+
+## What a Seeded Repository Gets
+
+| Path | What it enforces |
+| --- | --- |
+| `.githooks/pre-commit` | Runs SHA-pinned `pre-commit` (`ruff` `E9/F/B/S`, `gitleaks`, `ai-sec-gate`, AST/YAML/TOML/private-key checks). Refuses exit 3 if `pre-commit` is missing. |
+| `.githooks/pre-push` | Refuses dirty working trees (including untracked files) and runs `pytest` / `npm test`. |
+| `.github/workflows/ci.yml` | Least-privilege `test` & `gates` jobs (`contents: read`, `persist-credentials: false`, `ai-sec-gate --prove --with-deps-audit --min-level 4`, `check-wheel` for packages) + isolated `main`-only `publish-badge` job + weekly CVE schedule. |
+| `.github/workflows/codeql.yml` | SHA-pinned CodeQL (`python` + `actions`, `+security-extended`, `persist-credentials: false`, weekly schedule). |
+| `.github/dependabot.yml` | Weekly automated updates for pinned GitHub Actions and Python dependencies. |
+| `.github/CODEOWNERS` | Protects `AGENTS.md`, `SECURITY.md`, `.github/`, `.githooks/`, `.pre-commit-config.yaml`, `ruff.toml`, `.gitleaks.toml`, and `.ai-sec-gate.toml`. |
+| `AGENTS.md` | Concise (~45-line) contract explicitly documenting mechanical guardrails, anti-gaming rules, and untrusted-input boundaries. |
+| `SECURITY.md` | Public responsible-disclosure & GitHub Private Vulnerability Reporting policy. |
+
+## Development & Tests
+
+```bash
+git config core.hooksPath .githooks
+uv sync
+uv run pytest tests/ -q
 bash tests/ci_checks.sh
 ```
 
 ## License
 
-Copyright 2026 Ramona C. Truta. Code and templates are licensed under the [Apache License 2.0](LICENSE). Documentation (`README.md`, `GATES.md`, `AGENTS.md`) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Copyright 2026 Ramona C. Truta. Code is licensed under the [Apache License 2.0](LICENSE). Documentation is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

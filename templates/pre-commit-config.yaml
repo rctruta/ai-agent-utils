@@ -1,20 +1,11 @@
 # What runs before every commit.
 #
-#   pip install pre-commit         install the runner
+#   uv tool install pre-commit     install the runner
 #   pre-commit run --all-files     run everything now
 #   pre-commit autoupdate --freeze move the pinned revs forward to 40-char SHAs
 #
-# This file is installed as .pre-commit-config.yaml. It is invoked from
-# .githooks/pre-commit rather than from .git/hooks, because core.hooksPath
-# points at .githooks and git ignores .git/hooks while it does. There is
-# therefore no `pre-commit install` step.
-#
-# Revisions are pinned. An unpinned hook changes what it refuses without a
-# diff, which makes a passing commit unreproducible.
-#
-# These are the general-purpose checks, identical in every repository.
-# Repository-specific rules belong in the `local` section at the bottom, or
-# in a gate under .gates/ when they need more than a pattern.
+# Invoked from .githooks/pre-commit (core.hooksPath=.githooks). Revisions are
+# pinned to immutable 40-char commit SHAs for reproducible enforcement.
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -33,25 +24,20 @@ repos:
     rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # frozen: v0.17.6
     hooks:
       - id: ruff-check
-        # Report only. A linter that edits code on commit changes files the
-        # author did not open, which is a decision about style rather than a
-        # check for correctness. The rule selection is in ruff.toml.
+        # Report only (never rewrite files silently on commit). Rule selection lives in ruff.toml.
         args: [--no-fix]
 
-  # Secrets and machine-specific paths. gitleaks is the standard scanner;
-  # .gitleaks.toml keeps its default rules and adds one for home-directory
-  # paths.
+  # Secrets and machine-specific paths (.gitleaks.toml extends default rules).
   - repo: https://github.com/gitleaks/gitleaks
     rev: 2ca41cc1372d1e939a6a879f18cdc19fc1cac1ce  # frozen: v8.30.0
     hooks:
       - id: gitleaks
 
-  # Semantic crypto/auth AST checks and repository security posture.
-  # --min-level=2 blocks every code/AST security finding and .env leak on
-  # commit (including local-only repos with no .github/workflows/ yet); CI
-  # enforces the full --prove --min-level 4 check.
+  # Pre-execution repository trust & agent-governance gate (zero dependencies).
+  # --min-level=2 blocks code/AST/AI-surface findings and .env leaks on commit;
+  # CI enforces full --prove --with-deps-audit --min-level 4.
   - repo: https://github.com/rctruta/ai-sec-gate
-    rev: 65ef2b48785200fd9132b588779f72e47c983509  # frozen: v1.2.0
+    rev: d49a5dbac7e870a425425c6eb888bf7bd25ecacb  # frozen: v1.4.0
     hooks:
       - id: ai-sec-gate
         args: [--min-level=2]
