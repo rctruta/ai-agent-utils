@@ -39,7 +39,7 @@ init-agent-project = "ai_agent_utils.cli:main"
 
 [dependency-groups]
 dev = [
-    "pytest>=8.0.0",
+    "pytest>=9.2.0",
 ]
 
 [tool.hatch.build.targets.wheel]
