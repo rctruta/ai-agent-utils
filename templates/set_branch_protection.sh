@@ -51,7 +51,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# Auto-detect required status-check job names from ci.yml (skip main-only publish jobs).
+# Auto-detect required status-check contexts from ci.yml + CodeQL (skip main-only publish jobs).
 if [ -z "$CONTEXTS" ]; then
   if [ -f "$WORKFLOW" ]; then
     DETECTED="$(awk '
@@ -59,13 +59,29 @@ if [ -z "$CONTEXTS" ]; then
       in_jobs && /^[^ ]/ { in_jobs=0 }
       in_jobs && /^  [a-zA-Z0-9_-]+:/ {
         name=$1; sub(/:.*/, "", name)
-        if (name != "publish-badge" && name != "release") {
+        cur=name
+        if (name != "publish-badge" && name != "release" && name != "security") {
           out = (out ? out "," name : name)
         }
       }
-      END { print out }
+      in_jobs && cur == "security" && /reusable-security\.yml/ {
+        out = (out ? out ",security / gates" : "security / gates")
+        has_codeql = 1
+      }
+      END {
+        if (has_codeql) {
+          out = (out ? out ",CodeQL" : "CodeQL")
+        }
+        print out
+      }
     ' "$WORKFLOW")"
     CONTEXTS="$DETECTED"
+  fi
+  if [ -f ".github/workflows/codeql.yml" ]; then
+    case ",$CONTEXTS," in
+      *,CodeQL,*) ;;
+      *) CONTEXTS="${CONTEXTS:+$CONTEXTS,}CodeQL" ;;
+    esac
   fi
 fi
 

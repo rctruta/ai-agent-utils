@@ -62,7 +62,58 @@ if [ -f "$CONFIG" ]; then
 fi
 """
 
-CLEAN_PYTHON_CI_YML = """name: ci
+_HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
+_FALLBACK_AAU_SHA = "41152be951d5b492c541f5774b7f5a60731bf12a"
+
+
+def resolve_aau_workflow_sha() -> str:
+    """Resolve the latest 40-char release SHA of rctruta/ai-agent-utils dynamically."""
+    if os.environ.get("SB_SKIP_AUTOUPDATE") != "1":
+        try:
+            proc = subprocess.run(
+                [
+                    "git",
+                    "ls-remote",
+                    "--tags",
+                    "--sort=-v:refname",
+                    "https://github.com/rctruta/ai-agent-utils",
+                    "refs/tags/v*",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=8,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                deref = [ln.split()[0] for ln in lines if ln.endswith("^{}")]
+                cand = deref[0] if deref else lines[0].split()[0]
+                if _HEX40_RE.fullmatch(cand):
+                    return cand
+        except (OSError, subprocess.SubprocessError):
+            pass
+    repo_root = pathlib.Path(__file__).resolve().parent.parent.parent
+    if (repo_root / ".git").exists():
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            cand = proc.stdout.strip()
+            if proc.returncode == 0 and _HEX40_RE.fullmatch(cand):
+                return cand
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return _FALLBACK_AAU_SHA
+
+
+def build_reusable_ci_yml(aau_sha: str | None = None) -> str:
+    """Build the central reusable-workflow caller ci.yml pinned to a 40-char SHA."""
+    sha = aau_sha or resolve_aau_workflow_sha()
+    return f"""name: ci
 on:
   pull_request:
   push:
@@ -88,77 +139,26 @@ jobs:
           .venv/bin/pytest
           if [ -f package.json ] && command -v npm >/dev/null 2>&1; then
             npm test
-            [ -f package-lock.json ] && npm audit --audit-level=high
+            if [ -f package-lock.json ]; then
+              npm audit --audit-level=high
+            fi
           fi
 
-  gates:  # required status-check context: pre-commit + Level-4 ai-sec-gate (contents: read)
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-      - name: Cache pre-commit environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
-      - run: |
-          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
-          uv sync
-          git config core.hooksPath .githooks   # hooks do not clone
-          pre-commit run --all-files
-          export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
-          export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --report /tmp/ai-sec-gate-report.md
-          if grep -q '^\\[build-system\\]' pyproject.toml; then
-            uv build --wheel --out-dir /tmp/ci-dist
-            uvx ai-sec-gate check-wheel /tmp/ci-dist/*.whl
-            rm -rf /tmp/ci-dist
-          fi
-          if [ -f /tmp/ai-sec-gate-report.md ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            cat /tmp/ai-sec-gate-report.md >> "$GITHUB_STEP_SUMMARY"
-          fi
+  security:  # central reusable gates + auto-detected CodeQL (actions, python, js/ts)
+    uses: rctruta/ai-agent-utils/.github/workflows/reusable-security.yml@{sha}
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      with-deps-audit: true
 
-  publish-badge:  # isolated main-only job with contents: write (never runs on pull_request)
-    needs: [test, gates]
+  publish-badge:  # isolated main-only live versioned badge publisher
+    needs: [test, security]
     if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
-    runs-on: ubuntu-26.04
+    uses: rctruta/ai-agent-utils/.github/workflows/reusable-publish-badge.yml@{sha}
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-      - name: Cache pre-commit environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
-      - name: Compute and publish live security posture badge to badges branch
-        run: |
-          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
-          git config core.hooksPath .githooks
-          export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
-          export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json || true
-          [ -f /tmp/sec-posture.json ] || exit 0
-          REMOTE_URL="$(git config --get remote.origin.url)"
-          AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
-          BADGE_TMP="$(mktemp -d)"
-          git -C "$BADGE_TMP" init -q -b badges
-          git -C "$BADGE_TMP" config user.name "github-actions[bot]"
-          git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
-          if git -C "$BADGE_TMP" fetch -q --depth 1 "$REMOTE_URL" badges 2>/dev/null; then
-            git -C "$BADGE_TMP" checkout -q -B badges FETCH_HEAD
-          fi
-          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
-          git -C "$BADGE_TMP" add sec-posture.json
-          if ! git -C "$BADGE_TMP" diff --cached --quiet; then
-            git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
-            git -C "$BADGE_TMP" push "$REMOTE_URL" badges:refs/heads/badges
-          fi
-          rm -rf "$BADGE_TMP"
 """
 
 
@@ -436,20 +436,9 @@ def migrate_repository(
 
     is_python = pyproject_text is not None
     if is_python:
-        codeql_path = repo_root / ".github" / "workflows" / "codeql.yml"
-        if _safe_read_text(codeql_path) is None:
-            plan.actions.append("add .github/workflows/codeql.yml (SHA-pinned v4)")
-            plan.staged_paths.append(".github/workflows/codeql.yml")
-            if not dry_run:
-                codeql_path.parent.mkdir(parents=True, exist_ok=True)
-                codeql_path.write_text(
-                    (templates_dir / "codeql.yml").read_text(encoding="utf-8"),
-                    encoding="utf-8",
-                )
-
         dep_path = repo_root / ".github" / "dependabot.yml"
         if _safe_read_text(dep_path) is None:
-            plan.actions.append("add .github/dependabot.yml")
+            plan.actions.append("add .github/dependabot.yml (monthly grouped)")
             plan.staged_paths.append(".github/dependabot.yml")
             if not dry_run:
                 dep_path.parent.mkdir(parents=True, exist_ok=True)
@@ -460,11 +449,24 @@ def migrate_repository(
 
         ci_path = repo_root / ".github" / "workflows" / "ci.yml"
         ci_text = _safe_read_text(ci_path)
+        uses_reusable = ci_text is not None and "reusable-security.yml" in ci_text
         if ci_text is not None and _is_legacy_ci_yml(ci_text):
-            plan.actions.append("upgrade legacy .github/workflows/ci.yml to least-privilege v1.0.0")
+            plan.actions.append("upgrade legacy .github/workflows/ci.yml to central reusable-security.yml caller")
             plan.staged_paths.append(".github/workflows/ci.yml")
+            uses_reusable = True
             if not dry_run:
-                ci_path.write_text(CLEAN_PYTHON_CI_YML, encoding="utf-8")
+                ci_path.write_text(build_reusable_ci_yml(), encoding="utf-8")
+
+        codeql_path = repo_root / ".github" / "workflows" / "codeql.yml"
+        if not uses_reusable and _safe_read_text(codeql_path) is None:
+            plan.actions.append("add .github/workflows/codeql.yml (SHA-pinned v4)")
+            plan.staged_paths.append(".github/workflows/codeql.yml")
+            if not dry_run:
+                codeql_path.parent.mkdir(parents=True, exist_ok=True)
+                codeql_path.write_text(
+                    (templates_dir / "codeql.yml").read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
 
     if dry_run or no_commit or not plan.actions:
         return 0, plan

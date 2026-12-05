@@ -10,7 +10,6 @@ import zipfile
 from ai_agent_utils.cli import locate_init_script, main
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-AI_SEC_GATE_V140_SHA = "d49a5dbac7e870a425425c6eb888bf7bd25ecacb"
 
 
 def test_locate_init_script_resolves_file() -> None:
@@ -109,27 +108,33 @@ def test_built_wheel_hygiene_and_smoke_install(tmp_path: pathlib.Path) -> None:
 
 
 def test_bootstrap_hardening_invariants(tmp_path: pathlib.Path) -> None:
+    import re
+
     init_sh = (REPO_ROOT / "init-agent-project.sh").read_text(encoding="utf-8")
     assert 'norecursedirs = ["scratch", "dist", "build", ".venv"]' in init_sh
     assert "required_status_checks[strict]=true" in init_sh
-    assert "required_status_checks[contexts][]=gates" in init_sh
+    assert "required_status_checks[contexts][]=security / gates" in init_sh
+    assert "required_status_checks[contexts][]=CodeQL" in init_sh
     assert "persist-credentials: false" in init_sh
     assert 'git -C "$BADGE_TMP" push -f' not in init_sh
     assert not (REPO_ROOT / "templates" / "gates").exists()
 
-    # Both repo and template pre-commit configs pin ai-sec-gate v1.4.0 immutable SHA
+    # Both repo and template pre-commit configs pin ai-sec-gate to the same immutable 40-char SHA
+    shas = set()
     for pc_path in (REPO_ROOT / ".pre-commit-config.yaml", REPO_ROOT / "templates" / "pre-commit-config.yaml"):
         pc_text = pc_path.read_text(encoding="utf-8")
-        assert AI_SEC_GATE_V140_SHA in pc_text
-        assert "v0.2.3" not in pc_text
+        m = re.search(r"github\.com/rctruta/ai-sec-gate\s+rev:\s+([0-9a-f]{40})\b", pc_text)
+        assert m is not None, f"{pc_path} must pin ai-sec-gate to a 40-char SHA"
+        shas.add(m.group(1))
+    assert len(shas) == 1, f"Repo and template ai-sec-gate SHAs drifted: {shas}"
 
-    # Public SECURITY.md, CODEOWNERS, dependabot, and SHA-pinned CodeQL workflow present
+    # Public SECURITY.md, CODEOWNERS, dependabot, and SHA-pinned reusable workflows present
     assert (REPO_ROOT / "SECURITY.md").is_file()
     assert (REPO_ROOT / ".github" / "CODEOWNERS").is_file()
     assert (REPO_ROOT / ".github" / "dependabot.yml").is_file()
-    codeql_text = (REPO_ROOT / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
-    assert "github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934" in codeql_text
-    assert "persist-credentials: false" in codeql_text
+    reusable_text = (REPO_ROOT / ".github" / "workflows" / "reusable-security.yml").read_text(encoding="utf-8")
+    assert re.search(r"github/codeql-action/analyze@[0-9a-f]{40}\b", reusable_text)
+    assert "persist-credentials: false" in reusable_text
 
     # Path traversal in PROJECT_NAME and invalid --owner MUST be rejected before creating any directory
     assert main(["--lite", "../escape", str(tmp_path)]) == 2
