@@ -1,75 +1,138 @@
 #!/bin/sh
-# set_branch_protection — require a green check before anything reaches main.
+# set_branch_protection.sh — harden GitHub branch protection & Actions settings.
 #
-#   set_branch_protection.sh                 use the context from the workflow
-#   set_branch_protection.sh --check <name>  override the context name
-#   set_branch_protection.sh --dry           print the call, change nothing
+#   set_branch_protection.sh                      detect required checks from ci.yml
+#   set_branch_protection.sh --check <ctx>        override / repeat for multiple contexts
+#   set_branch_protection.sh --reviews <N>        required PR approvals (default: 0 for solo)
+#   set_branch_protection.sh --dry                print API calls without modifying GitHub
 #
-# A pre-push hook is advisory: `git push --no-verify` skips it, and so does
-# anything that does not know it exists. A required status check is enforced
-# by the server and cannot be skipped. That is the difference between a
-# convention and a boundary.
+# Why server-side enforcement matters:
+#   Local git hooks (.githooks/) are Layer 1 (advisory; bypassable with --no-verify).
+#   Server-side branch protection + least-privilege Actions settings are Layer 2.
 #
-# ORDER MATTERS. Requiring a context that no workflow emits blocks every
-# merge forever, waiting for a check that never arrives. So this refuses
-# unless the context has already been seen green on the default branch.
-# A first CI run commonly fails for reasons invisible locally; setting
-# protection blind would have locked both.
+# Honest security boundary:
+#   A repository administrator with GitHub Settings permission always holds root
+#   control and can modify protection rules themselves. In practice, keep coding
+#   agents on non-admin/scoped tokens, enable enforce_admins=true to prevent
+#   accidental direct pushes, and disable workflow PR self-approval.
 set -e
 
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 BRANCH="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)"
-WORKFLOW=".github/workflows/test.yaml"
+WORKFLOW=".github/workflows/ci.yml"
 DRY=0
-CONTEXT=""
+REVIEWS=0
+CONTEXTS=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry) DRY=1 ;;
-    --check) shift; CONTEXT="$1" ;;
+    --check)
+      shift
+      [ -n "${1:-}" ] || { echo "Error: --check requires a context name" >&2; exit 2; }
+      CONTEXTS="${CONTEXTS:+$CONTEXTS,}$1"
+      ;;
+    --reviews)
+      shift
+      case "${1:-}" in
+        ''|*[!0-9]*) echo "Error: --reviews requires a non-negative integer" >&2; exit 2 ;;
+      esac
+      REVIEWS="$1"
+      ;;
+    -h|--help)
+      sed -n '2,18p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "Error: unknown option '$1'" >&2
+      exit 2
+      ;;
   esac
   shift
 done
 
-# The context is the JOB name in the workflow, not the workflow's `name:`.
-# Reading it here is what stops the rule and the workflow drifting apart.
-if [ -z "$CONTEXT" ]; then
-  [ -f "$WORKFLOW" ] || { echo "no $WORKFLOW; pass --check <name>" >&2; exit 2; }
-  CONTEXT=$(awk '/^jobs:/{f=1;next} f&&/^  [a-zA-Z0-9_-]+:/{gsub(/[ :]/,"");print;exit}' "$WORKFLOW")
-  [ -n "$CONTEXT" ] || { echo "could not read a job name from $WORKFLOW" >&2; exit 2; }
+# Auto-detect required status-check job names from ci.yml (skip main-only publish jobs).
+if [ -z "$CONTEXTS" ]; then
+  if [ -f "$WORKFLOW" ]; then
+    DETECTED="$(awk '
+      /^jobs:/ { in_jobs=1; next }
+      in_jobs && /^[^ ]/ { in_jobs=0 }
+      in_jobs && /^  [a-zA-Z0-9_-]+:/ {
+        name=$1; sub(/:.*/, "", name)
+        if (name != "publish-badge" && name != "release") {
+          out = (out ? out "," name : name)
+        }
+      }
+      END { print out }
+    ' "$WORKFLOW")"
+    CONTEXTS="$DETECTED"
+  fi
 fi
 
-echo "repo:    $REPO"
-echo "branch:  $BRANCH"
-echo "context: $CONTEXT"
-
-SHA=$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)
-SEEN=$(gh api "repos/$REPO/commits/$SHA/check-runs" \
-         --jq "[.check_runs[] | select(.name==\"$CONTEXT\" and .conclusion==\"success\")] | length")
-if [ "${SEEN:-0}" -lt 1 ]; then
-  echo "" >&2
-  echo "REFUSING: '$CONTEXT' has not been seen green on $BRANCH." >&2
-  echo "  Requiring a context no workflow emits blocks every merge." >&2
-  echo "  Run the workflow first:  gh workflow run $WORKFLOW" >&2
-  exit 1
+if [ -z "$CONTEXTS" ]; then
+  echo "Error: no check contexts found in $WORKFLOW; pass --check <name>." >&2
+  exit 2
 fi
 
-# The API rejects required_status_checks unless it carries BOTH strict and
-# contexts, and rejects bracket-style form fields for nested objects. A JSON
-# body is the only shape that works; getting this wrong returned 422 twice.
-BODY=$(printf '%s' '{
-  "required_status_checks": { "strict": true, "contexts": ["'"$CONTEXT"'"] },
-  "enforce_admins": true,
-  "required_pull_request_reviews": null,
-  "restrictions": null
-}')
+echo "repo:     $REPO"
+echo "branch:   $BRANCH"
+echo "contexts: $CONTEXTS"
+echo "reviews:  $REVIEWS"
+
+# Verify every required context has already succeeded on the default branch so we
+# never lock a repository waiting on a check name that no workflow emits.
+SHA="$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)"
+OLD_IFS="$IFS"
+IFS=","
+for CTX in $CONTEXTS; do
+  SEEN="$(gh api "repos/$REPO/commits/$SHA/check-runs" \
+    --jq "[.check_runs[] | select(.name==\"$CTX\" and .conclusion==\"success\")] | length")"
+  if [ "${SEEN:-0}" -lt 1 ]; then
+    echo "" >&2
+    echo "REFUSING: '$CTX' has not been seen green on $BRANCH." >&2
+    echo "  Requiring a context no workflow emits blocks every merge." >&2
+    echo "  Run CI on $BRANCH first and retry." >&2
+    exit 1
+  fi
+done
+IFS="$OLD_IFS"
+
+CTX_JSON="$(printf '%s' "$CONTEXTS" | awk -F',' '{
+  printf "["
+  for (i=1; i<=NF; i++) {
+    printf "%s\"%s\"", (i>1 ? ", " : ""), $i
+  }
+  printf "]"
+}')"
+
+PROT_BODY="$(printf '%s' "{
+  \"required_status_checks\": { \"strict\": true, \"contexts\": ${CTX_JSON} },
+  \"enforce_admins\": true,
+  \"required_pull_request_reviews\": {
+    \"dismiss_stale_reviews\": true,
+    \"require_code_owner_reviews\": true,
+    \"required_approving_review_count\": ${REVIEWS}
+  },
+  \"restrictions\": null,
+  \"required_conversation_resolution\": true,
+  \"allow_force_pushes\": false,
+  \"allow_deletions\": false
+}")"
+
+ACTIONS_BODY='{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
 
 if [ "$DRY" = "1" ]; then
   echo "would PUT repos/$REPO/branches/$BRANCH/protection:"
-  echo "$BODY"
+  echo "$PROT_BODY"
+  echo "would PUT repos/$REPO/actions/permissions/workflow:"
+  echo "$ACTIONS_BODY"
+  echo "would PUT repos/$REPO/vulnerability-alerts"
   exit 0
 fi
 
-echo "$BODY" | gh api -X PUT "repos/$REPO/branches/$BRANCH/protection" --input - >/dev/null
+printf '%s' "$PROT_BODY" | gh api -X PUT "repos/$REPO/branches/$BRANCH/protection" --input - >/dev/null
+printf '%s' "$ACTIONS_BODY" | gh api -X PUT "repos/$REPO/actions/permissions/workflow" --input - >/dev/null || true
+gh api -X PUT "repos/$REPO/vulnerability-alerts" >/dev/null 2>&1 || true
+
 gh api "repos/$REPO/branches/$BRANCH/protection" \
-  --jq '"set: required \(.required_status_checks.contexts) | strict \(.required_status_checks.strict) | admins \(.enforce_admins.enabled)"'
+  --jq '"protected: checks=\(.required_status_checks.contexts) strict=\(.required_status_checks.strict) admins=\(.enforce_admins.enabled) force_push=\(.allow_force_pushes.enabled) deletions=\(.allow_deletions.enabled)"'

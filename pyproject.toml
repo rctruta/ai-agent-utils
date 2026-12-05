@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-agent-utils"
-version = "0.5.1"
-description = "Workspace bootstrapper for human-agent repositories with git-hook guardrails and Level-4 ai-sec-gate verification out of the box."
+version = "1.0.0"
+description = "Zero-bloat paved-road bootstrapper and repo migrator for human-agent repositories: SHA-pinned pre-commit, ai-sec-gate Level 4, CodeQL, least-privilege CI, and evergreen badges."
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [
@@ -14,7 +14,7 @@ authors = [
 requires-python = ">=3.11"
 dependencies = []
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: Apache Software License",
     "Operating System :: POSIX",
@@ -22,6 +22,8 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Quality Assurance",
     "Topic :: Security",
 ]
@@ -30,6 +32,7 @@ classifiers = [
 Homepage = "https://github.com/rctruta/ai-agent-utils"
 Repository = "https://github.com/rctruta/ai-agent-utils"
 Issues = "https://github.com/rctruta/ai-agent-utils/issues"
+Changelog = "https://github.com/rctruta/ai-agent-utils/releases"
 
 [project.scripts]
 init-agent-project = "ai_agent_utils.cli:main"
@@ -44,23 +47,13 @@ packages = ["src/ai_agent_utils"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "init-agent-project.sh" = "ai_agent_utils/_bundle/init-agent-project.sh"
-"templates/install_gates.sh" = "ai_agent_utils/_bundle/templates/install_gates.sh"
 "templates/pre-commit-config.yaml" = "ai_agent_utils/_bundle/templates/pre-commit-config.yaml"
 "templates/ruff.toml" = "ai_agent_utils/_bundle/templates/ruff.toml"
 "templates/gitleaks.toml" = "ai_agent_utils/_bundle/templates/gitleaks.toml"
-"templates/gates" = "ai_agent_utils/_bundle/templates/gates"
+"templates/codeql.yml" = "ai_agent_utils/_bundle/templates/codeql.yml"
+"templates/dependabot.yml" = "ai_agent_utils/_bundle/templates/dependabot.yml"
+"templates/SECURITY.md" = "ai_agent_utils/_bundle/templates/SECURITY.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-norecursedirs = ["scratch", ".gates", "dist", "build", ".venv"]
-
-[tool.gates.no_hardcoding]
-min_length = 25
-data_dirs = ["data"]
-code_dirs = ["tools", "src", "templates"]
-data_extensions = [".yaml", ".yml", ".json", ".toml"]
-code_extensions = [".py", ".html", ".js", ".mjs", ".sh"]
-exclude = []
-
-[tool.gates.claim_integrity]
-facts_file = "templates/gates/FACTS.yaml"
+norecursedirs = ["scratch", "dist", "build", ".venv"]

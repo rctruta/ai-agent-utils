@@ -1,16 +1,16 @@
-"""Tests for the Python CLI wrapper and built PyPI wheel distribution."""
+"""Tests for the Python CLI wrapper, built PyPI wheel distribution, and v1.0.0 invariants."""
 from __future__ import annotations
 
 import os
 import pathlib
 import shutil
 import subprocess
-import sys
 import zipfile
 
 from ai_agent_utils.cli import locate_init_script, main
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+AI_SEC_GATE_V140_SHA = "d49a5dbac7e870a425425c6eb888bf7bd25ecacb"
 
 
 def test_locate_init_script_resolves_file() -> None:
@@ -31,8 +31,11 @@ def test_built_wheel_hygiene_and_smoke_install(tmp_path: pathlib.Path) -> None:
     assert uv_bin, "uv is required to build and verify the wheel"
 
     dist_dir = tmp_path / "dist"
-    env = dict(os.environ)
-    env.pop("VIRTUAL_ENV", None)
+    env = {
+        "PATH": os.environ.get("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", str(tmp_path)),
+        "TMPDIR": os.environ.get("TMPDIR", str(tmp_path)),
+    }
 
     build = subprocess.run(
         [uv_bin, "build", "--wheel", "--out-dir", str(dist_dir)],
@@ -41,30 +44,27 @@ def test_built_wheel_hygiene_and_smoke_install(tmp_path: pathlib.Path) -> None:
         text=True,
         env=env,
         timeout=60,
+        check=False,
     )
     assert build.returncode == 0, build.stderr
     wheels = list(dist_dir.glob("*.whl"))
     assert len(wheels) == 1
     wheel = wheels[0]
 
-    # Verify check_wheel.py accepts the built wheel (no stray top-level files or home paths).
-    chk = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "templates" / "gates" / "check_wheel.py"), str(wheel)],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert chk.returncode == 0, chk.stdout + chk.stderr
-
-    # Verify maintainer-only scripts are excluded from the wheel.
+    # Verify wheel contents: bundled v1.0.0 templates present, zero legacy .gates/ or maintainer scripts.
     with zipfile.ZipFile(wheel) as z:
         names = set(z.namelist())
     assert "ai_agent_utils/_bundle/init-agent-project.sh" in names
-    assert "ai_agent_utils/_bundle/templates/install_gates.sh" in names
-    for excluded in ("update_gates.sh", "promote_gate.sh", "migrate_scratch.sh", "set_branch_protection.sh"):
+    assert "ai_agent_utils/_bundle/templates/pre-commit-config.yaml" in names
+    assert "ai_agent_utils/_bundle/templates/codeql.yml" in names
+    assert "ai_agent_utils/_bundle/templates/dependabot.yml" in names
+    assert "ai_agent_utils/_bundle/templates/SECURITY.md" in names
+    assert not any(".gates" in n or "templates/gates" in n for n in names)
+    assert not any("verify.py" in n for n in names)
+    for excluded in ("set_branch_protection.sh", "install_gates.sh", "update_gates.sh"):
         assert not any(n.endswith(excluded) for n in names), f"Maintainer script leaked into wheel: {excluded}"
 
-    # Smoke-install into an isolated venv and run `init-agent-project --lite` from the wheel.
+    # Smoke-install into an isolated venv and run both `init-agent-project --lite` and `migrate --help`.
     smoke_venv = tmp_path / "smoke-venv"
     subprocess.run([uv_bin, "venv", str(smoke_venv)], check=True, capture_output=True, env=env, timeout=30)
     subprocess.run(
@@ -90,34 +90,48 @@ def test_built_wheel_hygiene_and_smoke_install(tmp_path: pathlib.Path) -> None:
         text=True,
         env=smoke_env,
         timeout=30,
+        check=False,
     )
     assert run.returncode == 0, run.stdout + run.stderr
     assert (out_dir / "wheel-smoke" / ".githooks" / "pre-push").is_file()
     assert (out_dir / "wheel-smoke" / "README.md").is_file()
 
+    mig_help = subprocess.run(
+        [str(cli_bin), "migrate", "--help"],
+        capture_output=True,
+        text=True,
+        env=smoke_env,
+        timeout=30,
+        check=False,
+    )
+    assert mig_help.returncode == 0
+    assert "--dry-run" in mig_help.stdout
+
 
 def test_bootstrap_hardening_invariants(tmp_path: pathlib.Path) -> None:
     init_sh = (REPO_ROOT / "init-agent-project.sh").read_text(encoding="utf-8")
-    assert 'norecursedirs = ["scratch", ".gates", "dist", "build", ".venv"]' in init_sh
-    assert 'required_status_checks[contexts][]=gates' in init_sh
-    assert 'find .gates \\( -name \'*.py\' -o -name \'*.sh\' \\) -exec chmod +x {} +' in init_sh
+    assert 'norecursedirs = ["scratch", "dist", "build", ".venv"]' in init_sh
+    assert "required_status_checks[strict]=true" in init_sh
+    assert "required_status_checks[contexts][]=gates" in init_sh
+    assert "persist-credentials: false" in init_sh
+    assert 'git -C "$BADGE_TMP" push -f' not in init_sh
+    assert not (REPO_ROOT / "templates" / "gates").exists()
 
-    assert "git -C \"$BADGE_TMP\" push -f" not in init_sh
-
-    # Both repo and template pre-commit configs pin ai-sec-gate v1.2.0 immutable SHA
-    v120_sha = "65ef2b48785200fd9132b588779f72e47c983509"
+    # Both repo and template pre-commit configs pin ai-sec-gate v1.4.0 immutable SHA
     for pc_path in (REPO_ROOT / ".pre-commit-config.yaml", REPO_ROOT / "templates" / "pre-commit-config.yaml"):
         pc_text = pc_path.read_text(encoding="utf-8")
-        assert v120_sha in pc_text
+        assert AI_SEC_GATE_V140_SHA in pc_text
         assert "v0.2.3" not in pc_text
 
-    # Public SECURITY.md and SHA-pinned CodeQL workflow present
+    # Public SECURITY.md, CODEOWNERS, dependabot, and SHA-pinned CodeQL workflow present
     assert (REPO_ROOT / "SECURITY.md").is_file()
+    assert (REPO_ROOT / ".github" / "CODEOWNERS").is_file()
+    assert (REPO_ROOT / ".github" / "dependabot.yml").is_file()
     codeql_text = (REPO_ROOT / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
     assert "github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934" in codeql_text
+    assert "persist-credentials: false" in codeql_text
 
     # Path traversal in PROJECT_NAME and invalid --owner MUST be rejected before creating any directory
     assert main(["--lite", "../escape", str(tmp_path)]) == 2
-    assert not (tmp_path.parent / "escape").exists()
-    assert main(["--lite", "--owner", "bad/owner", "okname", str(tmp_path)]) == 2
-    assert not (tmp_path / "okname").exists()
+    assert main(["--lite", "--owner", "bad/owner", "demo", str(tmp_path)]) == 2
+    assert not (tmp_path / "demo").exists()

@@ -1,4 +1,4 @@
-"""Thin Python CLI shim invoking the bundled init-agent-project.sh script."""
+"""Python CLI entrypoint for init-agent-project and `init-agent-project migrate`."""
 from __future__ import annotations
 
 import pathlib
@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from ai_agent_utils import __version__
+from ai_agent_utils.migrate import migrate_main
 
 
 def locate_init_script() -> pathlib.Path:
@@ -28,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     if args and args[0] in ("--version", "-V"):
         print(f"init-agent-project (ai-agent-utils {__version__})")
         return 0
+    if args and args[0] == "migrate":
+        return migrate_main(args[1:])
 
     bash = shutil.which("bash")
     if not bash:

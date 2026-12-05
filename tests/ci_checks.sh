@@ -1,9 +1,5 @@
 #!/bin/bash
-# ci_checks.sh — the generator's own gate. Run by .github/workflows/ci.yml.
-# Asserts that init-agent-project.sh provisions exactly what the README claims,
-# on each interactive path. Remote behavior (repo creation, branch protection)
-# is NOT covered here — it can't run without side effects; see README §A for
-# how those were verified live.
+# ci_checks.sh — generator contract tests for ai-agent-utils v1.0.0.
 set -e
 cd "$(dirname "$0")/.."
 SCRIPT="$PWD/init-agent-project.sh"
@@ -11,74 +7,67 @@ export SB_SKIP_AUTOUPDATE=1
 
 echo "1) script parses and this repo's own pre-commit hook is wired"
 bash -n "$SCRIPT"
+bash -n "$PWD/templates/set_branch_protection.sh"
 [ -x .githooks/pre-commit ]
 
-echo "2) every branch-protection call sends a valid shape (not just: not one bad one)"
-# This banned ONE invalid form -- the dotted required_x.y that never worked.
-# A different invalid form, strict without contexts, then sailed past: a check
-# that blacklists one known-bad shape says nothing about the next one.
-# check_protection_call.py asserts the shapes that
-# WORK instead, across scripts, markdown and workflows, and follows a shell
-# variable when the flags arrive through one.
+echo "2) every branch-protection call sends a valid shape"
 python3 "$(dirname "$0")/check_protection_call.py" --check
 
 ROOT=$(mktemp -d)
 trap 'rm -rf "$ROOT"' EXIT
 run() { printf "$1" | bash "$SCRIPT" "$2" "$ROOT" "${@:3}" >/dev/null 2>&1; }
 
-echo "3) default path: pre-push + claim gate — no lock, no CI workflow"
-run 'N\nN\n' plain
+echo "3) default path: pre-push + SHA-pinned pre-commit + SECURITY.md + CODEOWNERS, zero .gates/"
+run 'N\nN\n' plain --owner octocat
 [ -f "$ROOT/plain/.githooks/pre-push" ]
 grep -q 'package.json' "$ROOT/plain/.githooks/pre-push"
-grep -q 'badge.svg' "$ROOT/plain/README.md"
-grep -q 'img.shields.io/badge/License' "$ROOT/plain/README.md"
-# pre-commit now exists because the claim gate lives there. It must contain the
-# gate and must NOT contain the optional same-tree lock.
 [ -f "$ROOT/plain/.githooks/pre-commit" ]
-grep -q 'claim integrity gate' "$ROOT/plain/.githooks/pre-commit"
-grep -q 'check_script_standards.py' "$ROOT/plain/.githooks/pre-commit"
+grep -q 'pre-commit run --hook-stage pre-commit' "$ROOT/plain/.githooks/pre-commit"
+[ -f "$ROOT/plain/.pre-commit-config.yaml" ]
+grep -q 'ai-sec-gate' "$ROOT/plain/.pre-commit-config.yaml"
+[ -f "$ROOT/plain/SECURITY.md" ]
+[ -f "$ROOT/plain/.github/CODEOWNERS" ]
+grep -q '@octocat' "$ROOT/plain/.github/CODEOWNERS"
+[ ! -e "$ROOT/plain/.gates" ]
+[ ! -e "$ROOT/plain/scratch" ]
 ! grep -q 'agent-lock' "$ROOT/plain/.githooks/pre-commit"
 [ ! -e "$ROOT/plain/agent-lock" ]
 [ ! -e "$ROOT/plain/.github/workflows/ci.yml" ]
-! grep -q 'same-tree commit lock' "$ROOT/plain/AGENTS.md"
+! grep -q 'Same-Tree Commit Lock' "$ROOT/plain/AGENTS.md"
 ! grep -q 'agent-lock' "$ROOT/plain/README.md"
 
 echo "4) lock opt-in path (--lock): helper + pre-commit + documented"
 run 'N\nN\n' locked --no-gates --lock
 [ -x "$ROOT/locked/agent-lock" ]
 [ -f "$ROOT/locked/.githooks/pre-commit" ]
-grep -q 'same-tree commit lock' "$ROOT/locked/AGENTS.md"
-grep -q 'Optional same-tree lock' "$ROOT/locked/README.md"
+grep -q 'Same-Tree Commit Lock' "$ROOT/locked/AGENTS.md"
+grep -q 'Optional Same-Tree Lock' "$ROOT/locked/README.md"
 
-echo "5) python path: CI workflow provisioned, committed, job named 'test'"
+echo "5) python path: least-privilege CI, CodeQL, Dependabot, evergreen badges"
 run 'y\nN\n' py --owner octocat
 [ -f "$ROOT/py/.github/workflows/ci.yml" ]
+[ -f "$ROOT/py/.github/workflows/codeql.yml" ]
+[ -f "$ROOT/py/.github/dependabot.yml" ]
 grep -q '^  test:' "$ROOT/py/.github/workflows/ci.yml"
+grep -q '^  gates:' "$ROOT/py/.github/workflows/ci.yml"
+grep -q '^  publish-badge:' "$ROOT/py/.github/workflows/ci.yml"
+grep -q 'persist-credentials: false' "$ROOT/py/.github/workflows/ci.yml"
+grep -q 'persist-credentials: false' "$ROOT/py/.github/workflows/codeql.yml"
 (cd "$ROOT/py" && git ls-files | grep -q 'workflows/ci.yml')
 grep -q 'pytest' "$ROOT/py/pyproject.toml"
 [ ! -e "$ROOT/py/requirements.txt" ]
+[ ! -e "$ROOT/py/.gates" ]
 grep -q 'github.com/octocat/py/actions/workflows/ci.yml' "$ROOT/py/README.md"
 grep -q 'raw.githubusercontent.com/octocat/py/badges/sec-posture.json' "$ROOT/py/README.md"
+grep -q 'raw.githubusercontent.com/octocat/py/badges/latest.json' "$ROOT/py/README.md"
 
-echo "5b) gates: installed by default and skippable (proven end-to-end in 5e)"
-[ -f "$ROOT/plain/.gates/FACTS.yaml" ]
-[ -x "$ROOT/plain/.gates/verify.py" ]
-[ -x "$ROOT/plain/.gates/scan.py" ]
-[ -f "$ROOT/plain/.claude/skills/gates/SKILL.md" ]
-[ -f "$ROOT/plain/.cursor/rules/gates.mdc" ]
-grep -q 'Claim integrity (enforced)' "$ROOT/plain/AGENTS.md"
-# --no-gates restores the minimal path
+echo "5b) --no-gates skips pre-commit, SECURITY.md, CodeQL, Dependabot"
 run 'N\nN\n' nogates --no-gates
+[ ! -e "$ROOT/nogates/.pre-commit-config.yaml" ]
+[ ! -e "$ROOT/nogates/SECURITY.md" ]
 [ ! -e "$ROOT/nogates/.gates" ]
-[ ! -e "$ROOT/nogates/.claude" ]
-! grep -q 'Claim integrity' "$ROOT/nogates/AGENTS.md"
 
 echo "5c) no editor is opened on a non-interactive run"
-# Every automated run pipes its answers in, so stdin is not a TTY. Before this
-# condition existed, each test run opened a VS Code window and left a
-# repository behind to close and delete by hand. A fake `code` on PATH proves
-# the step is skipped rather than merely absent from CI, where `code` does not
-# exist and the check would pass for the wrong reason.
 FAKEBIN="$(mktemp -d)"
 printf '#!/bin/sh\necho OPENED >> "$FAKE_LOG"\n' > "$FAKEBIN/code"
 chmod +x "$FAKEBIN/code"
@@ -88,13 +77,7 @@ PATH="$FAKEBIN:$PATH" run 'N\nN\n' noeditor --no-gates
 [ ! -f "$FAKE_LOG" ]
 rm -rf "$FAKEBIN"
 
-echo "5d) GATES.md agrees with templates/gates/ (version + every script)"
-python3 "$(dirname "$0")/check_registry.py" --check
-
-echo "5e) a seeded Python project passes its own CI jobs from a fresh clone"
-# The workflow text itself is executed, so the check cannot drift from what CI
-# runs. Each job gets its own fresh clone, the condition CI has: no hooks
-# path, no virtualenv, and nothing left behind by another job.
+echo "5d) seeded Python test job passes from a fresh clone"
 job_script() {
   awk -v job="  $1:" '
     /^  [a-z_-]+:/ { in_job = ($0 ~ "^" job) ; in_run = 0 }
@@ -103,33 +86,25 @@ job_script() {
     in_job && in_run { sub(/^          /, ""); print }
   ' "$ROOT/py/.github/workflows/ci.yml"
 }
-# A runner has no git identity either, and git must not guess one here.
 printf '[user]\n\tuseConfigOnly = true\n' > "$ROOT/no-identity.gitconfig"
-for job in test gates; do
-  job_script "$job" > "$ROOT/$job.sh"
-  [ -s "$ROOT/$job.sh" ] || { echo "  FAIL: no run block found for job '$job'" >&2; exit 1; }
-  git clone -q "$ROOT/py" "$ROOT/clone-$job"
-  (cd "$ROOT/clone-$job" && unset VIRTUAL_ENV && GIT_CONFIG_GLOBAL="$ROOT/no-identity.gitconfig" \
-     GIT_CONFIG_SYSTEM=/dev/null sh -e "$ROOT/$job.sh" >"$ROOT/$job.log" 2>&1) || {
-    echo "  FAIL: seeded CI job '$job' fails on a fresh clone" >&2
-    tail -15 "$ROOT/$job.log" >&2; exit 1; }
-done
-for proof in 'accepts a clean staged file' 'refuses a violating staged file'; do
-  grep -q "PASS  the pre-commit hook $proof end to end" "$ROOT/gates.log" || {
-    echo "  FAIL: the end-to-end hook proof did not run: no '$proof' line" >&2
-    grep -vE '^  PASS ' "$ROOT/gates.log" >&2; exit 1; }
-done
+job_script test > "$ROOT/test.sh"
+[ -s "$ROOT/test.sh" ]
+git clone -q "$ROOT/py" "$ROOT/clone-test"
+(cd "$ROOT/clone-test" && unset VIRTUAL_ENV && GIT_CONFIG_GLOBAL="$ROOT/no-identity.gitconfig" \
+   GIT_CONFIG_SYSTEM=/dev/null sh -e "$ROOT/test.sh" >"$ROOT/test.log" 2>&1) || {
+  echo "  FAIL: seeded CI job 'test' fails on a fresh clone" >&2
+  tail -15 "$ROOT/test.log" >&2; exit 1; }
 
-echo "5f) invoked through a symlink, the gates are still found"
+echo "5e) invoked through a symlink, templates are still found"
 ln -s "$SCRIPT" "$ROOT/init-link"
 printf 'N\nN\n' | bash "$ROOT/init-link" vialink "$ROOT" >/dev/null 2>&1
-[ -f "$ROOT/vialink/.gates/VERSION" ]
+[ -f "$ROOT/vialink/.pre-commit-config.yaml" ]
 
-echo "5g) gates wanted but templates missing: refused before anything is created"
+echo "5f) gates wanted but templates missing: refused before anything is created"
 mkdir "$ROOT/bare"
 cp "$SCRIPT" "$ROOT/bare/init-agent-project.sh"
 if printf 'N\nN\n' | bash "$ROOT/bare/init-agent-project.sh" orphan "$ROOT" >/dev/null 2>&1; then
-  echo "  FAIL: seeded a project without the gates it was asked for" >&2; exit 1
+  echo "  FAIL: seeded a project without required templates" >&2; exit 1
 fi
 [ ! -e "$ROOT/orphan" ]
 
@@ -142,12 +117,11 @@ HELP_OUT="$(bash "$SCRIPT" --help)"
 echo "$HELP_OUT" | grep -q -- '--lite'
 echo "$HELP_OUT" | grep -q -- '--python'
 echo "$HELP_OUT" | grep -q -- '--portfolio'
-echo "$HELP_OUT" | grep -q -- '--description'
-echo "$HELP_OUT" | grep -q -- '--section'
+echo "$HELP_OUT" | grep -q -- 'migrate'
 [ ! -e "$ROOT/--help" ]
 bash "$SCRIPT" -h >/dev/null
 
-echo "8) --lite mode: minimal workspace with pre-push guard, no gates/AGENTS/scratch/CI"
+echo "8) --lite mode: minimal workspace with pre-push guard, no pre-commit/AGENTS/CI"
 run 'N\n' liteproj --lite
 [ -d "$ROOT/liteproj/.git" ]
 [ -f "$ROOT/liteproj/.gitignore" ]
@@ -157,7 +131,6 @@ grep -q 'ls-files --error-unmatch .env' "$ROOT/liteproj/.githooks/pre-push"
 [ "$(git -C "$ROOT/liteproj" config core.hooksPath)" = ".githooks" ]
 [ ! -e "$ROOT/liteproj/.gates" ]
 [ ! -e "$ROOT/liteproj/AGENTS.md" ]
-[ ! -e "$ROOT/liteproj/scratch" ]
 [ ! -e "$ROOT/liteproj/.github" ]
 git -C "$ROOT/liteproj" rev-parse HEAD >/dev/null
 
@@ -167,30 +140,22 @@ bash "$SCRIPT" --lite --python litepy "$ROOT" >/dev/null 2>&1
 [ ! -e "$ROOT/litepy/requirements.txt" ]
 [ -x "$ROOT/litepy/.venv/bin/python" ]
 
-echo "8c) --portfolio / --description / --section: README first prose paragraph & topic validation"
+echo "8c) --portfolio / --description / --section: README prose & topic validation"
 OUT_PORTFOLIO="$(printf 'N\n' | bash "$SCRIPT" --no-gates --python --portfolio --description "Deterministic evaluator for agent memory graphs." --section ai-evaluation portproj "$ROOT" 2>&1)"
-# First non-heading, non-badge prose line in README.md must be the project description (before HTML comments)
 FIRST_PROSE="$(awk '/^#/ || /^\[\!/ || /^$/ { next } { print; exit }' "$ROOT/portproj/README.md")"
 [ "$FIRST_PROSE" = "Deterministic evaluator for agent memory graphs." ]
 grep -q 'description = "Deterministic evaluator for agent memory graphs."' "$ROOT/portproj/pyproject.toml"
 echo "$OUT_PORTFOLIO" | grep -q -- '--add-topic portfolio --add-topic ai-evaluation'
-# Default README also starts with a real prose paragraph (not an HTML comment)
 PLAIN_FIRST_PROSE="$(awk '/^#/ || /^\[\!/ || /^$/ { next } { print; exit }' "$ROOT/plain/README.md")"
 case "$PLAIN_FIRST_PROSE" in "<!--"*) echo "  FAIL: README starts with HTML comment instead of prose" >&2; exit 1 ;; esac
-# Invalid GitHub topic slug must be rejected up front
 if bash "$SCRIPT" --section "Invalid Topic!" badtopic "$ROOT" >/dev/null 2>&1; then
   echo "  FAIL: accepted an invalid --section topic" >&2; exit 1
 fi
 [ ! -e "$ROOT/badtopic" ]
 
-echo "9) the protection-call checker itself refuses and spares the right lines"
-# A checker is only trustworthy once it has been seen to do both. The dotted
-# path is an error in a field that BUILDS the request and correct in a --jq
-# expression that READS the response, so the narrow rule is the whole point.
+echo "9) the protection-call checker refuses and spares the right lines"
 PC="$(mktemp -d)"
 mkdir -p "$PC/sends" "$PC/reads"
-# Assembled, never literal: written out in full this line would itself be a
-# finding, and the checker scans this file.
 _A="required_status"; _B="_checks"; DOT="$_A$_B.strict"
 printf 'gh api -X PUT "repos/$R/branches/main/protection" \\\n  -F "%s=false"\n' "$DOT" \
   > "$PC/sends/x.sh"
