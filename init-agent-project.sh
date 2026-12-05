@@ -108,6 +108,15 @@ if [ "${#POSITIONAL[@]}" -lt 1 ]; then
 fi
 
 PROJECT_NAME="${POSITIONAL[0]}"
+if ! printf '%s' "$PROJECT_NAME" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$' || [[ "$PROJECT_NAME" == *".."* ]]; then
+  echo "Error: invalid project name '$PROJECT_NAME'." >&2
+  echo "  Use a single directory name starting with a letter or digit (letters, digits, '.', '_', '-')." >&2
+  exit 2
+fi
+if [ -n "$REPO_OWNER" ] && ! printf '%s' "$REPO_OWNER" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]{0,38}$'; then
+  echo "Error: invalid GitHub owner '$REPO_OWNER'." >&2
+  exit 2
+fi
 ROOT_DIR="${POSITIONAL[1]:-$HOME/Projects}"
 # Resolved through symlinks: a link to this script on PATH lives in a
 # directory that holds no templates.
