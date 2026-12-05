@@ -26,7 +26,7 @@ repos:
       - id: gitleaks
 
   - repo: https://github.com/rctruta/ai-sec-gate
-    rev: d49a5dbac7e870a425425c6eb888bf7bd25ecacb  # frozen: v1.4.0
+    rev: a569a370eb655ee36dd6284a2524e5639bc804a3  # frozen: v1.4.1
     hooks:
       - id: ai-sec-gate
         args: [--min-level=2]

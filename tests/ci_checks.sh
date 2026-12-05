@@ -43,16 +43,18 @@ run 'N\nN\n' locked --no-gates --lock
 grep -q 'Same-Tree Commit Lock' "$ROOT/locked/AGENTS.md"
 grep -q 'Optional Same-Tree Lock' "$ROOT/locked/README.md"
 
-echo "5) python path: least-privilege CI, CodeQL, Dependabot, evergreen badges"
+echo "5) python path: central reusable security/CodeQL workflow, Dependabot, evergreen badges"
 run 'y\nN\n' py --owner octocat
 [ -f "$ROOT/py/.github/workflows/ci.yml" ]
-[ -f "$ROOT/py/.github/workflows/codeql.yml" ]
+[ ! -e "$ROOT/py/.github/workflows/codeql.yml" ]
 [ -f "$ROOT/py/.github/dependabot.yml" ]
 grep -q '^  test:' "$ROOT/py/.github/workflows/ci.yml"
-grep -q '^  gates:' "$ROOT/py/.github/workflows/ci.yml"
+grep -q '^  security:' "$ROOT/py/.github/workflows/ci.yml"
+grep -q 'reusable-security.yml@' "$ROOT/py/.github/workflows/ci.yml"
+grep -q 'with-deps-audit: true' "$ROOT/py/.github/workflows/ci.yml"
 grep -q '^  publish-badge:' "$ROOT/py/.github/workflows/ci.yml"
+grep -q 'reusable-publish-badge.yml@' "$ROOT/py/.github/workflows/ci.yml"
 grep -q 'persist-credentials: false' "$ROOT/py/.github/workflows/ci.yml"
-grep -q 'persist-credentials: false' "$ROOT/py/.github/workflows/codeql.yml"
 (cd "$ROOT/py" && git ls-files | grep -q 'workflows/ci.yml')
 grep -q 'pytest' "$ROOT/py/pyproject.toml"
 [ ! -e "$ROOT/py/requirements.txt" ]

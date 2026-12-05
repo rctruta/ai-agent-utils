@@ -3,12 +3,16 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 
 from ai_agent_utils.migrate import migrate_repository
 
-AI_SEC_GATE_V140_SHA = "d49a5dbac7e870a425425c6eb888bf7bd25ecacb"
+_TEMPLATE_PC = (pathlib.Path(__file__).resolve().parent.parent / "templates" / "pre-commit-config.yaml").read_text(encoding="utf-8")
+_ASG_REV_MATCH = re.search(r"github\.com/rctruta/ai-sec-gate\s+rev:\s+([0-9a-f]{40})", _TEMPLATE_PC)
+assert _ASG_REV_MATCH is not None
+AI_SEC_GATE_SHA = _ASG_REV_MATCH.group(1)
 
 
 def _git_env() -> dict[str, str]:
@@ -91,14 +95,17 @@ def test_migrate_trims_empty_gates_and_upgrades_sota(tmp_path: pathlib.Path) -> 
     assert not (repo / ".gates").exists()
     assert not (repo / ".claude" / "skills" / "gates").exists()
     assert "[tool.gates" not in (repo / "pyproject.toml").read_text(encoding="utf-8")
-    assert AI_SEC_GATE_V140_SHA in (repo / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    assert AI_SEC_GATE_SHA in (repo / ".pre-commit-config.yaml").read_text(encoding="utf-8")
     assert ".gates/verify.py" not in (repo / ".githooks" / "pre-commit").read_text(encoding="utf-8")
     assert (repo / "SECURITY.md").is_file()
     assert "@octocat" in (repo / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
-    assert (repo / ".github" / "workflows" / "codeql.yml").is_file()
+    assert not (repo / ".github" / "workflows" / "codeql.yml").exists()
     assert (repo / ".github" / "dependabot.yml").is_file()
     ci_text = (repo / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "persist-credentials: false" in ci_text
+    assert "reusable-security.yml@" in ci_text
+    assert "reusable-publish-badge.yml@" in ci_text
+    assert "with-deps-audit: true" in ci_text
     assert "publish-badge:" in ci_text
 
 

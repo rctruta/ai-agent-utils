@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-agent-utils"
-version = "1.0.0"
-description = "Zero-bloat paved-road bootstrapper and repo migrator for human-agent repositories: SHA-pinned pre-commit, ai-sec-gate Level 4, CodeQL, least-privilege CI, and evergreen badges."
+version = "1.1.0"
+description = "Project bootstrapper and migrator for human-agent repositories: reusable security/CodeQL workflows, SHA-pinned pre-commit, ai-sec-gate Level 4, and server-side branch protection."
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [

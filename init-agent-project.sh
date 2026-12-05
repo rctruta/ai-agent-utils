@@ -587,9 +587,25 @@ EOF
 
   mkdir -p .github/workflows
   if [ "$WANT_GATES" = "1" ]; then
-    cp "$TEMPLATES_DIR/codeql.yml" .github/workflows/codeql.yml
     cp "$TEMPLATES_DIR/dependabot.yml" .github/dependabot.yml
-    cat << 'EOF' > .github/workflows/ci.yml
+    AAU_FALLBACK_SHA="41152be951d5b492c541f5774b7f5a60731bf12a"
+    if [ -d "$SCRIPT_DIR/.git" ] && command -v git >/dev/null 2>&1; then
+      LOCAL_SHA="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || true)"
+      if [[ "$LOCAL_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+        AAU_FALLBACK_SHA="$LOCAL_SHA"
+      fi
+    fi
+    AAU_WORKFLOW_SHA="$AAU_FALLBACK_SHA"
+    if [ "${SB_SKIP_AUTOUPDATE:-0}" != "1" ] && command -v git >/dev/null 2>&1; then
+      REMOTE_SHA="$(git ls-remote --tags --sort=-v:refname https://github.com/rctruta/ai-agent-utils 'refs/tags/v*' 2>/dev/null | awk '/\^\{\}$/ {print $1; exit}')"
+      if [ -z "$REMOTE_SHA" ]; then
+        REMOTE_SHA="$(git ls-remote --tags --sort=-v:refname https://github.com/rctruta/ai-agent-utils 'refs/tags/v*' 2>/dev/null | awk 'NR==1 {print $1}')"
+      fi
+      if [[ "$REMOTE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+        AAU_WORKFLOW_SHA="$REMOTE_SHA"
+      fi
+    fi
+    cat << EOF > .github/workflows/ci.yml
 name: ci
 on:
   pull_request:
@@ -616,77 +632,26 @@ jobs:
           .venv/bin/pytest
           if [ -f package.json ] && command -v npm >/dev/null 2>&1; then
             npm test
-            [ -f package-lock.json ] && npm audit --audit-level=high
+            if [ -f package-lock.json ]; then
+              npm audit --audit-level=high
+            fi
           fi
 
-  gates:  # required status-check context: pre-commit + Level-4 ai-sec-gate (contents: read)
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-      - name: Cache pre-commit environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
-      - run: |
-          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
-          uv sync
-          git config core.hooksPath .githooks   # hooks do not clone
-          pre-commit run --all-files
-          export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
-          export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --report /tmp/ai-sec-gate-report.md
-          if grep -q '^\[build-system\]' pyproject.toml; then
-            uv build --wheel --out-dir /tmp/ci-dist
-            uvx ai-sec-gate check-wheel /tmp/ci-dist/*.whl
-            rm -rf /tmp/ci-dist
-          fi
-          if [ -f /tmp/ai-sec-gate-report.md ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            cat /tmp/ai-sec-gate-report.md >> "$GITHUB_STEP_SUMMARY"
-          fi
+  security:  # central reusable gates + auto-detected CodeQL (actions, python, js/ts)
+    uses: rctruta/ai-agent-utils/.github/workflows/reusable-security.yml@${AAU_WORKFLOW_SHA}
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      with-deps-audit: true
 
-  publish-badge:  # isolated main-only job with contents: write (never runs on pull_request)
-    needs: [test, gates]
+  publish-badge:  # isolated main-only live versioned badge publisher
+    needs: [test, security]
     if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
-    runs-on: ubuntu-26.04
+    uses: rctruta/ai-agent-utils/.github/workflows/reusable-publish-badge.yml@${AAU_WORKFLOW_SHA}
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-      - name: Cache pre-commit environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
-      - name: Compute and publish live security posture badge to badges branch
-        run: |
-          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
-          git config core.hooksPath .githooks
-          export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
-          export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json || true
-          [ -f /tmp/sec-posture.json ] || exit 0
-          REMOTE_URL="$(git config --get remote.origin.url)"
-          AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
-          BADGE_TMP="$(mktemp -d)"
-          git -C "$BADGE_TMP" init -q -b badges
-          git -C "$BADGE_TMP" config user.name "github-actions[bot]"
-          git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
-          if git -C "$BADGE_TMP" fetch -q --depth 1 "$REMOTE_URL" badges 2>/dev/null; then
-            git -C "$BADGE_TMP" checkout -q -B badges FETCH_HEAD
-          fi
-          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
-          git -C "$BADGE_TMP" add sec-posture.json
-          if ! git -C "$BADGE_TMP" diff --cached --quiet; then
-            git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
-            git -C "$BADGE_TMP" push "$REMOTE_URL" badges:refs/heads/badges
-          fi
-          rm -rf "$BADGE_TMP"
 EOF
   else
     cat << 'EOF' > .github/workflows/ci.yml
@@ -884,7 +849,7 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
       if [[ "$DO_PROT" =~ ^[Yy]$ ]]; then
         if [[ "$IS_PYTHON" =~ ^[Yy]$ ]]; then
           if [ "$WANT_GATES" = "1" ]; then
-            CHECK_ARGS=(-F "required_status_checks[strict]=true" -F "required_status_checks[contexts][]=test" -F "required_status_checks[contexts][]=gates")
+            CHECK_ARGS=(-F "required_status_checks[strict]=true" -F "required_status_checks[contexts][]=test" -F "required_status_checks[contexts][]=security / gates" -F "required_status_checks[contexts][]=CodeQL")
           else
             CHECK_ARGS=(-F "required_status_checks[strict]=true" -F "required_status_checks[contexts][]=test")
           fi

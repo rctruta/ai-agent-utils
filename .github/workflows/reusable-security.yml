@@ -1,0 +1,144 @@
+name: reusable-security
+
+on:
+  workflow_call:
+    inputs:
+      with-deps-audit:
+        description: "Run ecosystem dependency vulnerability audit (--with-deps-audit)"
+        required: false
+        type: boolean
+        default: true
+      min-level:
+        description: "Minimum ai-sec-gate maturity level required to pass (1-4)"
+        required: false
+        type: number
+        default: 4
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - name: Cache pre-commit environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Run pre-commit, ai-sec-gate Level-4 checks, wheel hygiene, and npm audit
+        env:
+          WITH_DEPS_AUDIT: ${{ inputs.with-deps-audit }}
+          MIN_LEVEL: ${{ inputs.min-level }}
+        run: |
+          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
+          if [ -f pyproject.toml ]; then
+            uv sync
+          fi
+          git config core.hooksPath .githooks   # hooks do not clone
+          if [ -f .pre-commit-config.yaml ]; then
+            pre-commit run --all-files
+          fi
+          export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
+          export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
+          AUDIT_FLAG=""
+          if [ "$WITH_DEPS_AUDIT" = "true" ]; then
+            AUDIT_FLAG="--with-deps-audit"
+          fi
+          uvx ai-sec-gate check . --prove $AUDIT_FLAG --min-level "$MIN_LEVEL" --report /tmp/ai-sec-gate-report.md
+          if [ -f pyproject.toml ] && grep -q '^\[build-system\]' pyproject.toml; then
+            uv build --wheel --out-dir /tmp/ci-dist
+            uvx ai-sec-gate check-wheel /tmp/ci-dist/*.whl
+            rm -rf /tmp/ci-dist
+          fi
+          if [ -f package.json ] && [ -f package-lock.json ] && command -v npm >/dev/null 2>&1; then
+            npm audit --audit-level=high
+          fi
+          if [ -f /tmp/ai-sec-gate-report.md ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat /tmp/ai-sec-gate-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  detect-codeql:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has-languages: ${{ steps.detect.outputs.has-languages }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - id: detect
+        name: Detect repository languages for CodeQL
+        run: |
+          python3 - << 'PYEOF'
+          import json
+          import os
+          import pathlib
+
+          root = pathlib.Path(".")
+          skip_dirs = {".git", ".venv", "venv", "node_modules", "dist", "build", "pagefind", ".astro", "__pycache__"}
+          has_actions = False
+          has_python = (root / "pyproject.toml").is_file()
+          has_js = False
+
+          wf_dir = root / ".github" / "workflows"
+          if wf_dir.is_dir():
+              has_actions = any(wf_dir.glob("*.yml")) or any(wf_dir.glob("*.yaml"))
+
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+              for fn in filenames:
+                  if fn.endswith(".py"):
+                      has_python = True
+                  elif fn.endswith((".js", ".mjs", ".cjs", ".ts", ".tsx")):
+                      has_js = True
+              if has_python and has_js:
+                  break
+
+          langs = []
+          if has_actions:
+              langs.append("actions")
+          if has_python:
+              langs.append("python")
+          if has_js:
+              langs.append("javascript-typescript")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"matrix={json.dumps({'language': langs})}\n")
+              out.write(f"has-languages={'true' if langs else 'false'}\n")
+          PYEOF
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    needs: [detect-codeql]
+    if: needs.detect-codeql.outputs.has-languages == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.detect-codeql.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: ${{ matrix.language }}
+          queries: +security-extended
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: "/language:${{ matrix.language }}"
