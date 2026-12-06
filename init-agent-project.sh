@@ -859,7 +859,7 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
         if gh api -X PUT "repos/${REPO_SLUG}/branches/main/protection" \
              -F "required_pull_request_reviews[required_approving_review_count]=0" \
              -F "required_pull_request_reviews[dismiss_stale_reviews]=true" \
-             -F "required_pull_request_reviews[require_code_owner_reviews]=true" \
+             -F "required_pull_request_reviews[require_code_owner_reviews]=false" \
              -F enforce_admins=true \
              -F allow_force_pushes=false \
              -F allow_deletions=false \
@@ -873,7 +873,7 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
           echo "      gh api -X PUT repos/${REPO_SLUG}/branches/main/protection \\"
           echo "        -F \"required_pull_request_reviews[required_approving_review_count]=0\" \\"
           echo "        -F \"required_pull_request_reviews[dismiss_stale_reviews]=true\" \\"
-          echo "        -F \"required_pull_request_reviews[require_code_owner_reviews]=true\" \\"
+          echo "        -F \"required_pull_request_reviews[require_code_owner_reviews]=false\" \\"
           echo "        -F enforce_admins=true -F allow_force_pushes=false -F allow_deletions=false \\"
           echo "        -F required_conversation_resolution=true ${CHECKS_TXT} -F restrictions=null"
         fi
@@ -882,7 +882,7 @@ if [[ "$DO_REMOTE" =~ ^[Yy]$ ]]; then
         echo "      gh api -X PUT repos/${REPO_SLUG:-<owner>/$PROJECT_NAME}/branches/main/protection \\"
         echo "        -F \"required_pull_request_reviews[required_approving_review_count]=0\" \\"
         echo "        -F \"required_pull_request_reviews[dismiss_stale_reviews]=true\" \\"
-        echo "        -F \"required_pull_request_reviews[require_code_owner_reviews]=true\" \\"
+        echo "        -F \"required_pull_request_reviews[require_code_owner_reviews]=false\" \\"
         echo "        -F enforce_admins=true -F allow_force_pushes=false -F allow_deletions=false \\"
         echo "        -F required_conversation_resolution=true ${CHECKS_TXT} -F restrictions=null"
       fi

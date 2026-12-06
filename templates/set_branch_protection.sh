@@ -121,12 +121,21 @@ CTX_JSON="$(printf '%s' "$CONTEXTS" | awk -F',' '{
   printf "]"
 }')"
 
+# Solo repos (--reviews 0) MUST keep require_code_owner_reviews=false, because
+# GitHub refuses self-approval and would lock a solo owner out of merging PRs
+# that touch CODEOWNERS files. Team repos (--reviews >= 1) enable it automatically.
+if [ "$REVIEWS" -gt 0 ]; then
+  CO_REVIEWS="true"
+else
+  CO_REVIEWS="false"
+fi
+
 PROT_BODY="$(printf '%s' "{
   \"required_status_checks\": { \"strict\": true, \"contexts\": ${CTX_JSON} },
   \"enforce_admins\": true,
   \"required_pull_request_reviews\": {
     \"dismiss_stale_reviews\": true,
-    \"require_code_owner_reviews\": true,
+    \"require_code_owner_reviews\": ${CO_REVIEWS},
     \"required_approving_review_count\": ${REVIEWS}
   },
   \"restrictions\": null,

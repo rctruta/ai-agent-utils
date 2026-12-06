@@ -76,7 +76,7 @@ sh templates/set_branch_protection.sh --dry
 sh templates/set_branch_protection.sh
 ```
 
-Enforces strict required status checks (`test`, `security / gates` or `gates`, `CodeQL`), `enforce_admins: true`, `dismiss_stale_reviews: true`, `require_code_owner_reviews: true`, `allow_force_pushes: false`, `allow_deletions: false`, `required_conversation_resolution: true`, `default_workflow_permissions: read`, `can_approve_pull_request_reviews: false`, and vulnerability alerts. *(Note: a GitHub repository admin always retains root control over repository settings; keep coding agents on non-admin scoped tokens.)*
+Enforces strict required status checks (`test`, `security / gates` or `gates`, `CodeQL`), `enforce_admins: true`, `dismiss_stale_reviews: true`, `allow_force_pushes: false`, `allow_deletions: false`, `required_conversation_resolution: true`, `default_workflow_permissions: read`, `can_approve_pull_request_reviews: false`, and vulnerability alerts. For solo repos (`--reviews 0`, default), `require_code_owner_reviews` stays `false` so a solo owner is never locked out of merging their own PRs; passing `--reviews 1` (team repos) enables `require_code_owner_reviews: true`. *(Note: a GitHub repository admin always retains root control over repository settings; keep coding agents on non-admin scoped tokens.)*
 
 ## Files Installed in a Seeded Repository
 

@@ -55,11 +55,15 @@ def test_shipped_templates_and_reusable_workflows_are_valid() -> None:
     assert "open-pull-requests-limit: 1" in dep_text
     assert "groups:" in dep_text
 
-    # 4. Branch protection script detects reusable-security.yml + CodeQL and parses cleanly
+    # 4. Branch protection script detects reusable-security.yml + CodeQL, never locks out solo owners, and parses cleanly
     bp = REPO_ROOT / "templates" / "set_branch_protection.sh"
     bp_text = bp.read_text(encoding="utf-8")
     assert "reusable-security" in bp_text
     assert "CodeQL" in bp_text
+    assert 'CO_REVIEWS="false"' in bp_text
+    assert '"require_code_owner_reviews\": true' not in bp_text
+    init_text = (REPO_ROOT / "init-agent-project.sh").read_text(encoding="utf-8")
+    assert "require_code_owner_reviews]=true" not in init_text
     res = subprocess.run(["sh", "-n", str(bp)], capture_output=True, text=True, check=False)
     assert res.returncode == 0, res.stderr
 
