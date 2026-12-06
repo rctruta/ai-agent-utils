@@ -20,6 +20,9 @@ set -e
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 BRANCH="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)"
 WORKFLOW=".github/workflows/ci.yml"
+if [ ! -f "$WORKFLOW" ] && [ -f ".github/workflows/test.yaml" ]; then
+  WORKFLOW=".github/workflows/test.yaml"
+fi
 DRY=0
 REVIEWS=0
 CONTEXTS=""
@@ -60,7 +63,7 @@ if [ -z "$CONTEXTS" ]; then
       in_jobs && /^  [a-zA-Z0-9_-]+:/ {
         name=$1; sub(/:.*/, "", name)
         cur=name
-        if (name != "publish-badge" && name != "release" && name != "security") {
+        if (name != "publish-badge" && name != "release" && name != "deploy" && name != "security") {
           out = (out ? out "," name : name)
         }
       }
@@ -97,12 +100,19 @@ echo "reviews:  $REVIEWS"
 
 # Verify every required context has already succeeded on the default branch so we
 # never lock a repository waiting on a check name that no workflow emits.
+# Note: GitHub's aggregate "CodeQL" check run is emitted on PRs; on push to the
+# default branch, verify at least one "CodeQL (<lang>)" job succeeded.
 SHA="$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)"
 OLD_IFS="$IFS"
 IFS=","
 for CTX in $CONTEXTS; do
-  SEEN="$(gh api "repos/$REPO/commits/$SHA/check-runs" \
-    --jq "[.check_runs[] | select(.name==\"$CTX\" and .conclusion==\"success\")] | length")"
+  if [ "$CTX" = "CodeQL" ]; then
+    SEEN="$(gh api "repos/$REPO/commits/$SHA/check-runs" \
+      --jq '[.check_runs[] | select((.name=="CodeQL" or (.name | contains("CodeQL ("))) and .conclusion=="success")] | length')"
+  else
+    SEEN="$(gh api "repos/$REPO/commits/$SHA/check-runs" \
+      --jq "[.check_runs[] | select(.name==\"$CTX\" and .conclusion==\"success\")] | length")"
+  fi
   if [ "${SEEN:-0}" -lt 1 ]; then
     echo "" >&2
     echo "REFUSING: '$CTX' has not been seen green on $BRANCH." >&2
