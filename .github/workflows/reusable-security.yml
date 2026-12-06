@@ -51,10 +51,10 @@ jobs:
           if [ "$WITH_DEPS_AUDIT" = "true" ]; then
             AUDIT_FLAG="--with-deps-audit"
           fi
-          uvx ai-sec-gate check . --prove $AUDIT_FLAG --min-level "$MIN_LEVEL" --report /tmp/ai-sec-gate-report.md
+          uvx --refresh ai-sec-gate check . --prove $AUDIT_FLAG --min-level "$MIN_LEVEL" --report /tmp/ai-sec-gate-report.md
           if [ -f pyproject.toml ] && grep -q '^\[build-system\]' pyproject.toml; then
             uv build --wheel --out-dir /tmp/ci-dist
-            uvx ai-sec-gate check-wheel /tmp/ci-dist/*.whl
+            uvx --refresh ai-sec-gate check-wheel /tmp/ci-dist/*.whl
             rm -rf /tmp/ci-dist
           fi
           if [ -f package.json ] && [ -f package-lock.json ] && command -v npm >/dev/null 2>&1; then

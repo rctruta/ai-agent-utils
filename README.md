@@ -27,10 +27,10 @@ Instead of copying long CI and security workflows into every repository—where 
 Zero runtime Python dependencies (Python >= 3.11 + `bash` + `git`):
 
 ```bash
-# Run without installing:
-uvx --from ai-agent-utils init-agent-project --python my-service
+# Run latest release without installing (--refresh bypasses uvx's local cache):
+uvx --refresh --from ai-agent-utils init-agent-project --python my-service
 
-# Or install globally:
+# Or install globally (upgrade later with `uv tool upgrade ai-agent-utils`):
 uv tool install ai-agent-utils
 ```
 

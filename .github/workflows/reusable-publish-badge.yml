@@ -25,7 +25,7 @@ jobs:
           git config core.hooksPath .githooks
           export GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid
           export GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json || true
+          uvx --refresh ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json || true
           [ -f /tmp/sec-posture.json ] || exit 0
           REMOTE_URL="$(git config --get remote.origin.url)"
           AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
