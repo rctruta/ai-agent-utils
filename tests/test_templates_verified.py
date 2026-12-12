@@ -104,6 +104,9 @@ def test_bootstrapped_repo_passes_invariants_and_has_no_hardcoded_shas_in_readme
     assert "img.shields.io/endpoint?url=" in readme
     assert "badges/sec-posture.json" in readme
     assert "badges/latest.json" in readme
+    assert readme.strip().endswith(
+        '<sub>Workspace bootstrapped and hardened with <a href="https://github.com/rctruta/ai-agent-utils"><code>ai-agent-utils</code></a> (<a href="https://pypi.org/project/ai-agent-utils/">PyPI</a>).</sub>'
+    )
 
     # Seeded pytest suite passes out of the box
     py_test = subprocess.run(

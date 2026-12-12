@@ -204,6 +204,10 @@ EOF
 # $PROJECT_NAME
 
 $LITE_LEAD
+
+---
+
+<sub>Workspace bootstrapped and hardened with <a href="https://github.com/rctruta/ai-agent-utils"><code>ai-agent-utils</code></a> (<a href="https://pypi.org/project/ai-agent-utils/">PyPI</a>).</sub>
 EOF
 
   mkdir -p .githooks
@@ -765,6 +769,13 @@ Run `./agent-lock acquire` before writing (`./agent-lock release` after pushing)
 `.githooks/pre-commit` refuses commits while another `AGENT_ID` holds `.agent_lock`.
 EOF
 fi
+
+cat << 'EOF' >> README.md
+
+---
+
+<sub>Workspace bootstrapped and hardened with <a href="https://github.com/rctruta/ai-agent-utils"><code>ai-agent-utils</code></a> (<a href="https://pypi.org/project/ai-agent-utils/">PyPI</a>).</sub>
+EOF
 
 git init -q
 git config core.hooksPath .githooks
