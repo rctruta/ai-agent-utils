@@ -55,6 +55,12 @@ def test_shipped_templates_and_reusable_workflows_are_valid() -> None:
     assert "open-pull-requests-limit: 1" in dep_text
     assert "groups:" in dep_text
 
+    # 3b. Pre-commit template and repo config enforce symlink & submodule hygiene
+    for pc_path in (REPO_ROOT / ".pre-commit-config.yaml", REPO_ROOT / "templates" / "pre-commit-config.yaml"):
+        pc_text = pc_path.read_text(encoding="utf-8")
+        assert "id: check-symlinks" in pc_text, f"Missing check-symlinks in {pc_path.name}"
+        assert "id: forbid-submodules" in pc_text, f"Missing forbid-submodules in {pc_path.name}"
+
     # 4. Branch protection script detects reusable-security.yml + CodeQL, never locks out solo owners, and parses cleanly
     bp = REPO_ROOT / "templates" / "set_branch_protection.sh"
     bp_text = bp.read_text(encoding="utf-8")
