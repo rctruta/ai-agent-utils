@@ -12,6 +12,8 @@ repos:
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: check-ast                 # every Python file parses
+      - id: check-symlinks            # reject broken symlinks before commit
+      - id: forbid-submodules         # prevent unreviewed git submodule supply-chain drift
       - id: detect-private-key
       - id: check-merge-conflict
       - id: check-yaml
